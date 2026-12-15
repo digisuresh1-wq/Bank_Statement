@@ -1,0 +1,1013 @@
+```html
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Excel & PDF Live Editor (As-Is Format Preserved)</title>
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Google Font: Inter -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <!-- SheetJS with Style Preservation -->
+  <script src="https://cdn.jsdelivr.net/npm/xlsx-js-style@1.2.0/dist/xlsx.bundle.js"></script>
+  <!-- PDF.js for Coordinate-Exact Extraction -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+  <!-- pdf-lib for In-Place PDF Modification -->
+  <script src="https://unpkg.com/pdf-lib@1.17.1/dist/pdf-lib.min.js"></script>
+
+  <style>
+    body {
+      font-family: 'Inter', system-ui, -apple-system, sans-serif;
+    }
+    .tabular-nums {
+      font-variant-numeric: tabular-nums;
+    }
+    /* Custom scrollbar for smooth table navigation */
+    .grid-scroll::-webkit-scrollbar {
+      width: 8px;
+      height: 8px;
+    }
+    .grid-scroll::-webkit-scrollbar-track {
+      background: #f1f5f9;
+      border-radius: 6px;
+    }
+    .grid-scroll::-webkit-scrollbar-thumb {
+      background: #cbd5e1;
+      border-radius: 6px;
+    }
+    .grid-scroll::-webkit-scrollbar-thumb:hover {
+      background: #94a3b8;
+    }
+  </style>
+</head>
+<body class="bg-slate-50 text-slate-900 min-h-screen p-3 sm:p-5">
+
+  <div class="max-w-7xl mx-auto space-y-3">
+    <!-- Top Header Card -->
+    <header class="bg-white border border-slate-200 rounded-2xl p-4 sm:p-5 shadow-sm flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">
+      <div>
+        <div class="flex items-center gap-2.5">
+          <span class="inline-flex items-center justify-center w-9 h-9 rounded-xl bg-blue-600 text-white font-bold text-lg shadow-sm">
+            ∑
+          </span>
+          <h1 class="text-lg sm:text-xl font-bold text-slate-900 tracking-tight">
+            Excel &amp; PDF Live Editor
+          </h1>
+          <span class="hidden sm:inline-block text-xs font-semibold px-2.5 py-0.5 rounded-full bg-blue-50 text-blue-700 border border-blue-200">
+            As-Is Format Preserved
+          </span>
+        </div>
+        <p class="text-xs sm:text-sm text-slate-500 mt-1">
+          Upload Excel (.xlsx/.xls) or PDF (.pdf) — edit any number, choose dependent rows &amp; totals to update, and export keeping exact original layout.
+        </p>
+      </div>
+
+      <div class="flex flex-wrap items-center gap-2.5">
+        <input type="file" id="fileInput"
+          accept=".xlsx,.xls,.csv,.pdf,application/pdf,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.ms-excel,text/csv,*/*"
+          class="sr-only" />
+        <label for="fileInput"
+          class="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-700 active:bg-blue-800 text-white font-semibold text-xs sm:text-sm shadow-sm transition cursor-pointer select-none">
+          <span>📂</span>
+          <span>Upload Excel / PDF</span>
+        </label>
+
+        <button type="button" onclick="loadSampleSheet()"
+          class="inline-flex items-center gap-2 px-3.5 py-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-800 font-semibold text-xs sm:text-sm border border-slate-300 transition cursor-pointer">
+          <span>✨</span>
+          <span>Load Sample Sheet</span>
+        </button>
+
+        <button type="button" id="exportBtn" onclick="exportFile()" disabled
+          class="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 disabled:opacity-40 disabled:cursor-not-allowed text-white font-semibold text-xs sm:text-sm shadow-sm transition cursor-pointer">
+          <span>⬇️</span>
+          <span>Download As-Is File</span>
+        </button>
+      </div>
+    </header>
+
+    <!-- Controls & Legend Bar -->
+    <section class="bg-white border border-slate-200 rounded-2xl p-3.5 sm:px-5 shadow-sm flex flex-wrap items-center justify-between gap-3 text-xs sm:text-sm">
+      <div class="flex flex-wrap items-center gap-3">
+        <span id="fileStatus" class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold bg-slate-100 text-slate-700 border border-slate-200">
+          No file loaded
+        </span>
+
+        <label class="inline-flex items-center gap-2 font-medium text-slate-700 cursor-pointer select-none">
+          <input type="checkbox" id="askBeforeApply" checked class="w-4 h-4 rounded text-blue-600 border-slate-300 focus:ring-blue-500" />
+          <span>Ask which cells should change</span>
+        </label>
+
+        <div class="inline-flex items-center gap-1.5">
+          <label for="totalRowSelect" class="font-medium text-slate-600">Total Row:</label>
+          <select id="totalRowSelect" onchange="renderGrid()"
+            class="px-2.5 py-1.5 rounded-lg border border-slate-300 bg-white text-slate-800 text-xs font-medium max-w-[190px] focus:outline-none focus:ring-2 focus:ring-blue-500">
+            <option value="auto">Auto Detect</option>
+          </select>
+        </div>
+
+        <button type="button" id="recalcBtn" onclick="recalculateAllDirect()" disabled
+          class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-slate-300 bg-white hover:bg-slate-50 disabled:opacity-40 disabled:cursor-not-allowed text-slate-700 font-semibold text-xs transition cursor-pointer">
+          <span>🔄</span>
+          <span>Recalculate Totals</span>
+        </button>
+      </div>
+
+      <!-- Color Legend -->
+      <div class="flex flex-wrap items-center gap-3 text-xs text-slate-600">
+        <span class="inline-flex items-center gap-1.5">
+          <span class="w-3.5 h-3.5 rounded bg-amber-100 border border-amber-300 inline-block"></span>
+          Manually Edited
+        </span>
+        <span class="inline-flex items-center gap-1.5">
+          <span class="w-3.5 h-3.5 rounded bg-emerald-100 border border-emerald-300 inline-block"></span>
+          Auto-Calculated
+        </span>
+        <span class="inline-flex items-center gap-1.5">
+          <span class="w-3.5 h-3.5 rounded bg-blue-50 border border-blue-200 inline-block"></span>
+          Total Row
+        </span>
+      </div>
+    </section>
+
+    <!-- Status Notification Banner -->
+    <div id="calcLog" class="hidden rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-900 px-4 py-2.5 text-xs sm:text-sm font-medium flex items-center justify-between gap-2">
+      <span id="calcLogText"></span>
+      <button type="button" onclick="hideLog()" class="text-emerald-700 hover:text-emerald-950 font-bold px-2">✕</button>
+    </div>
+
+    <!-- Excel Sheet Tabs -->
+    <div id="sheetTabs" class="flex flex-wrap gap-1.5"></div>
+
+    <!-- Pagination Bar -->
+    <div id="pagerBar" class="hidden bg-white border border-slate-200 rounded-xl px-4 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs sm:text-sm shadow-sm">
+      <span id="pagerInfo" class="font-medium text-slate-600">Showing rows 1–100</span>
+      <div class="flex items-center gap-2">
+        <button type="button" id="prevPageBtn" onclick="changeViewPage(-1)"
+          class="px-3 py-1.5 rounded-lg border border-slate-300 bg-white hover:bg-slate-50 disabled:opacity-40 font-semibold text-xs cursor-pointer">
+          ◀ Prev
+        </button>
+        <span id="pageIndicator" class="font-semibold text-slate-700 px-1">Page 1 / 1</span>
+        <button type="button" id="nextPageBtn" onclick="changeViewPage(1)"
+          class="px-3 py-1.5 rounded-lg border border-slate-300 bg-white hover:bg-slate-50 disabled:opacity-40 font-semibold text-xs cursor-pointer">
+          Next ▶
+        </button>
+      </div>
+    </div>
+
+    <!-- Main Editable Spreadsheet Grid -->
+    <main id="gridWrapper" class="bg-white border border-slate-200 rounded-2xl shadow-sm overflow-auto max-h-[64vh] grid-scroll">
+      <div class="py-16 px-6 text-center max-w-lg mx-auto">
+        <div class="w-14 h-14 rounded-2xl bg-blue-50 text-blue-600 flex items-center justify-center text-2xl mx-auto mb-3 border border-blue-100">
+          📊
+        </div>
+        <h2 class="text-base sm:text-lg font-bold text-slate-800">Upload an Excel or PDF file to begin</h2>
+        <p class="text-xs sm:text-sm text-slate-500 mt-1.5 leading-relaxed">
+          Supports multi-page PDFs (90+ pages) and multi-sheet Excel workbooks. Or click <strong class="text-slate-700">Load Sample Sheet</strong> above to test live editing immediately.
+        </p>
+      </div>
+    </main>
+  </div>
+
+  <!-- Interactive Modal: Ask Which Cells Should Change -->
+  <div id="targetModal" class="fixed inset-0 bg-slate-900/60 backdrop-blur-[1px] hidden items-center justify-center z-50 p-4">
+    <div class="bg-white rounded-2xl border border-slate-200 max-w-lg w-full max-h-[85vh] flex flex-col shadow-2xl overflow-hidden">
+      <div class="px-5 py-4 border-b border-slate-200 bg-slate-50">
+        <h3 id="modalTitle" class="text-base font-bold text-blue-700">Which cells should change?</h3>
+        <p id="modalSubtitle" class="text-xs text-slate-500 mt-0.5"></p>
+      </div>
+
+      <div class="px-5 py-2.5 bg-slate-50/60 border-b border-slate-100 flex items-center justify-between text-xs">
+        <span class="font-medium text-slate-600">Select dependent cells to cascade update:</span>
+        <div class="flex gap-2">
+          <button type="button" onclick="toggleAllModalCheckboxes(true)" class="text-blue-600 hover:underline font-semibold cursor-pointer">Select All</button>
+          <span class="text-slate-300">|</span>
+          <button type="button" onclick="toggleAllModalCheckboxes(false)" class="text-slate-600 hover:underline font-semibold cursor-pointer">Deselect All</button>
+        </div>
+      </div>
+
+      <div id="modalBody" class="p-4 overflow-y-auto space-y-2 text-xs sm:text-sm"></div>
+
+      <div class="px-5 py-3.5 border-t border-slate-200 bg-slate-50 flex flex-wrap justify-end gap-2">
+        <button type="button" onclick="cancelPendingEdit()"
+          class="px-3.5 py-2 rounded-xl border border-slate-300 bg-white hover:bg-slate-100 text-slate-700 font-semibold text-xs cursor-pointer">
+          Cancel
+        </button>
+        <button type="button" onclick="applyOnlyEditedCell()"
+          class="px-3.5 py-2 rounded-xl border border-slate-300 bg-white hover:bg-slate-100 text-slate-800 font-semibold text-xs cursor-pointer">
+          Only This Cell
+        </button>
+        <button type="button" onclick="confirmSelectedTargets()"
+          class="px-4 py-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-semibold text-xs shadow-sm cursor-pointer">
+          Apply Selected
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    // Configure PDF.js worker
+    pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
+
+    // Application State
+    let fileType = null; // 'excel' | 'pdf'
+    let originalFileName = '';
+    let workbook = null;
+    let currentSheetName = '';
+    let gridData = []; // 2D array of cell objects
+    let maxColCount = 1;
+    let pdfOriginalBytes = null;
+    let pendingEdit = null;
+
+    // Pagination State (100 rows per page for smooth rendering on 90+ page PDFs)
+    let viewPage = 0;
+    const ROWS_PER_PAGE = 100;
+
+    const TOTAL_KEYWORDS = ['total', 'grand total', 'sub total', 'subtotal', 'net', 'sum', 'balance', 'closing', 'overall'];
+    const yieldToMain = () => new Promise(resolve => setTimeout(resolve, 0));
+
+    // File Upload Event Listener
+    document.getElementById('fileInput').addEventListener('change', async (e) => {
+      const file = e.target.files[0];
+      if (!file) return;
+      originalFileName = file.name;
+      const ext = file.name.split('.').pop().toLowerCase();
+      hideLog();
+
+      try {
+        if (ext === 'xlsx' || ext === 'xls' || ext === 'csv' || file.type.includes('sheet') || file.type.includes('excel') || file.type.includes('csv')) {
+          fileType = 'excel';
+          await loadExcel(file);
+        } else if (ext === 'pdf' || file.type === 'application/pdf') {
+          fileType = 'pdf';
+          await loadPDF(file);
+        } else {
+          // Fallback attempt: if file has no extension or generic MIME on Android, try PDF then Excel
+          try {
+            fileType = 'pdf';
+            await loadPDF(file);
+          } catch (_) {
+            fileType = 'excel';
+            await loadExcel(file);
+          }
+        }
+      } catch (err) {
+        document.getElementById('fileStatus').textContent = 'Error loading file';
+        showLog('Error loading file: ' + (err && err.message ? err.message : String(err)));
+      } finally {
+        e.target.value = '';
+      }
+    });
+
+    function showLog(msg) {
+      const el = document.getElementById('calcLog');
+      const txt = document.getElementById('calcLogText');
+      txt.textContent = msg;
+      el.classList.remove('hidden');
+      el.classList.add('flex');
+    }
+
+    function hideLog() {
+      const el = document.getElementById('calcLog');
+      el.classList.add('hidden');
+      el.classList.remove('flex');
+    }
+
+    // ==================== SAMPLE DEMO SHEET LOADER ====================
+    async function loadSampleSheet() {
+      hideLog();
+      fileType = 'excel';
+      originalFileName = 'Monthly_Statement_Sample.xlsx';
+
+      const sampleRows = [
+        ['S.No', 'Particulars / Item', 'Opening Qty', 'Issued', 'Closing Stock', 'Rate', 'Amount'],
+        [1, 'Cement Bags (50kg)', 500, 120, 380, 360, 136800],
+        [2, 'TMT Steel Bars (12mm)', 800, 250, 550, 62, 34100],
+        [3, 'River Sand (Tons)', 150, 45, 105, 1200, 126000],
+        [4, '20mm Aggregate (Tons)', 220, 60, 160, 950, 152000],
+        [5, 'Fly Ash Bricks (Nos)', 4000, 1500, 2500, 8, 20000],
+        ['', 'Sub Total', 5670, 1975, 3695, '', 468900],
+        [6, 'Electrical Conduit Pipes', 300, 80, 220, 110, 24200],
+        [7, 'PVC Plumbing Fittings', 450, 150, 300, 85, 25500],
+        ['', 'Grand Total', 6420, 2205, 4215, '', 518600]
+      ];
+
+      // Build a real SheetJS workbook with column widths & basic styles so Download As-Is works immediately
+      const ws = XLSX.utils.aoa_to_sheet(sampleRows);
+      ws['!cols'] = [
+        { wch: 8 },
+        { wch: 28 },
+        { wch: 14 },
+        { wch: 12 },
+        { wch: 15 },
+        { wch: 10 },
+        { wch: 16 }
+      ];
+
+      workbook = XLSX.utils.book_new();
+      XLSX.utils.book_append_sheet(workbook, ws, 'Stock Summary');
+
+      document.getElementById('fileStatus').textContent = `Sample: ${originalFileName}`;
+      document.getElementById('exportBtn').disabled = false;
+      document.getElementById('recalcBtn').disabled = false;
+
+      renderSheetTabs();
+      await selectSheet('Stock Summary');
+      showLog('Loaded sample sheet! Try editing any number (e.g., C2: 500 → 600) to choose which rows & totals update.');
+    }
+
+    // ==================== EXCEL LOADER ====================
+    async function loadExcel(file) {
+      document.getElementById('fileStatus').textContent = `Loading Excel: ${file.name}...`;
+      const buffer = await file.arrayBuffer();
+      workbook = XLSX.read(buffer, { type: 'array', cellStyles: true, cellFormula: true });
+      document.getElementById('fileStatus').textContent = `Excel: ${file.name}`;
+      document.getElementById('exportBtn').disabled = false;
+      document.getElementById('recalcBtn').disabled = false;
+
+      renderSheetTabs();
+      await selectSheet(workbook.SheetNames[0]);
+    }
+
+    function renderSheetTabs() {
+      const tabsEl = document.getElementById('sheetTabs');
+      tabsEl.innerHTML = '';
+      if (fileType !== 'excel' || !workbook) return;
+
+      workbook.SheetNames.forEach(name => {
+        const btn = document.createElement('button');
+        const active = name === currentSheetName;
+        btn.className = active
+          ? 'px-3.5 py-1.5 rounded-lg bg-blue-600 text-white font-semibold text-xs shadow-sm cursor-pointer'
+          : 'px-3.5 py-1.5 rounded-lg bg-white hover:bg-slate-100 text-slate-700 border border-slate-300 font-semibold text-xs cursor-pointer';
+        btn.textContent = name;
+        btn.onclick = () => selectSheet(name);
+        tabsEl.appendChild(btn);
+      });
+    }
+
+    async function selectSheet(sheetName) {
+      currentSheetName = sheetName;
+      renderSheetTabs();
+      const sheet = workbook.Sheets[sheetName];
+      const range = XLSX.utils.decode_range(sheet['!ref'] || 'A1:A1');
+      gridData = [];
+      maxColCount = Math.max(1, range.e.c - range.s.c + 1);
+
+      for (let r = range.s.r; r <= range.e.r; r++) {
+        if ((r - range.s.r) % 150 === 0) await yieldToMain();
+        const row = [];
+        for (let c = range.s.c; c <= range.e.c; c++) {
+          const addr = XLSX.utils.encode_cell({ r, c });
+          const cell = sheet[addr];
+          if (!cell) {
+            row.push({ value: '', raw: '', formula: null, isNum: false, edited: false, autoCalc: false, addr });
+          } else {
+            const isNum = typeof cell.v === 'number';
+            row.push({
+              value: cell.v !== undefined ? cell.v : '',
+              raw: cell.v !== undefined ? cell.v : '',
+              formula: cell.f || null,
+              isNum,
+              edited: false,
+              autoCalc: false,
+              addr
+            });
+          }
+        }
+        gridData.push(row);
+      }
+      viewPage = 0;
+      await populateTotalRowSelect();
+      renderGrid();
+    }
+
+    // ==================== NON-BLOCKING ALL-PAGES PDF LOADER ====================
+    async function loadPDF(file) {
+      const statusEl = document.getElementById('fileStatus');
+      statusEl.textContent = `Opening PDF: ${file.name}...`;
+      await yieldToMain();
+
+      pdfOriginalBytes = await file.arrayBuffer();
+      const loadingTask = pdfjsLib.getDocument({
+        data: pdfOriginalBytes.slice(0),
+        disableAutoFetch: true,
+        disableStream: true
+      });
+      const pdf = await loadingTask.promise;
+
+      document.getElementById('sheetTabs').innerHTML = '';
+      document.getElementById('exportBtn').disabled = false;
+      document.getElementById('recalcBtn').disabled = false;
+
+      gridData = [];
+      maxColCount = 1;
+      const yTolerance = 5;
+
+      for (let p = 1; p <= pdf.numPages; p++) {
+        statusEl.textContent = `Loading PDF: Page ${p} / ${pdf.numPages}...`;
+        await yieldToMain(); // Prevents loop timeout on 90+ page PDFs
+
+        const page = await pdf.getPage(p);
+        const viewport = page.getViewport({ scale: 1.0 });
+        const textContent = await page.getTextContent();
+
+        const rowsMap = [];
+        const items = textContent.items || [];
+
+        for (let i = 0; i < items.length; i++) {
+          if (i > 0 && i % 200 === 0) await yieldToMain();
+          const item = items[i];
+          if (!item || typeof item.str !== 'string') continue;
+          const str = item.str.trim();
+          if (!str) continue;
+
+          const x = item.transform[4];
+          const y = item.transform[5];
+          const width = item.width || 20;
+          const height = item.height || 10;
+
+          let targetRow = null;
+          for (let rIdx = 0; rIdx < rowsMap.length; rIdx++) {
+            if (Math.abs(rowsMap[rIdx].y - y) <= yTolerance) {
+              targetRow = rowsMap[rIdx];
+              break;
+            }
+          }
+          if (!targetRow) {
+            targetRow = { y, pageIndex: p - 1, items: [] };
+            rowsMap.push(targetRow);
+          }
+          targetRow.items.push({ str, x, y, width, height, pageIndex: p - 1, pageHeight: viewport.height });
+        }
+
+        rowsMap.sort((a, b) => b.y - a.y);
+
+        for (let rIdx = 0; rIdx < rowsMap.length; rIdx++) {
+          const rObj = rowsMap[rIdx];
+          rObj.items.sort((a, b) => a.x - b.x);
+          if (rObj.items.length > maxColCount) maxColCount = rObj.items.length;
+
+          const rowCells = rObj.items.map(it => {
+            const cleanNum = parseNumeric(it.str);
+            return {
+              value: cleanNum !== null ? cleanNum : it.str,
+              raw: it.str,
+              formula: null,
+              isNum: cleanNum !== null,
+              edited: false,
+              autoCalc: false,
+              pdfMeta: it
+            };
+          });
+          gridData.push(rowCells);
+        }
+      }
+
+      statusEl.textContent = `PDF: ${file.name} — All ${pdf.numPages} pages (${gridData.length} rows)`;
+      viewPage = 0;
+      await populateTotalRowSelect();
+      renderGrid();
+    }
+
+    async function populateTotalRowSelect() {
+      const sel = document.getElementById('totalRowSelect');
+      sel.innerHTML = '<option value="auto">Auto Detect</option>';
+      const frag = document.createDocumentFragment();
+
+      for (let idx = 0; idx < gridData.length; idx++) {
+        if (idx > 0 && idx % 300 === 0) await yieldToMain();
+        const row = gridData[idx];
+        if (isTotalRow(row, idx) || idx === gridData.length - 1) {
+          const label = row.map(c => String(c.value || '')).filter(Boolean).slice(0, 3).join(' | ');
+          const opt = document.createElement('option');
+          opt.value = String(idx);
+          opt.textContent = `Row ${idx + 1}${label ? ': ' + label.slice(0, 26) : ''}`;
+          frag.appendChild(opt);
+        }
+      }
+      sel.appendChild(frag);
+    }
+
+    // ==================== PAGINATED SPREADSHEET GRID ====================
+    function changeViewPage(delta) {
+      const totalPages = Math.max(1, Math.ceil(gridData.length / ROWS_PER_PAGE));
+      viewPage = Math.max(0, Math.min(totalPages - 1, viewPage + delta));
+      renderGrid();
+    }
+
+    function colIndexToLetter(idx) {
+      let s = '';
+      idx++;
+      while (idx > 0) {
+        let m = (idx - 1) % 26;
+        s = String.fromCharCode(65 + m) + s;
+        idx = Math.floor((idx - m) / 26);
+      }
+      return s;
+    }
+
+    function isTotalRow(row, rIdx = -1) {
+      const selectedRow = document.getElementById('totalRowSelect').value;
+      if (selectedRow !== 'auto' && rIdx === parseInt(selectedRow, 10)) {
+        return true;
+      }
+      return row.some(cell => {
+        if (typeof cell.value !== 'string') return false;
+        const lower = cell.value.toLowerCase().trim();
+        return TOTAL_KEYWORDS.some(k => lower === k || lower.startsWith(k + ' ') || lower.endsWith(' ' + k) || lower.includes('total'));
+      });
+    }
+
+    function renderGrid() {
+      const wrapper = document.getElementById('gridWrapper');
+      const pagerBar = document.getElementById('pagerBar');
+
+      if (!gridData.length) {
+        pagerBar.classList.add('hidden');
+        wrapper.innerHTML = '<div class="py-12 text-center text-slate-500 text-sm">No rows extracted from file.</div>';
+        return;
+      }
+
+      const totalPages = Math.max(1, Math.ceil(gridData.length / ROWS_PER_PAGE));
+      if (viewPage >= totalPages) viewPage = totalPages - 1;
+
+      const startRow = viewPage * ROWS_PER_PAGE;
+      const endRow = Math.min(gridData.length, startRow + ROWS_PER_PAGE);
+
+      pagerBar.classList.remove('hidden');
+      pagerBar.classList.add('flex');
+      document.getElementById('pagerInfo').textContent = `Showing rows ${startRow + 1}–${endRow} of ${gridData.length}`;
+      document.getElementById('pageIndicator').textContent = `Page ${viewPage + 1} / ${totalPages}`;
+      document.getElementById('prevPageBtn').disabled = viewPage === 0;
+      document.getElementById('nextPageBtn').disabled = viewPage >= totalPages - 1;
+
+      let html = '<table class="w-full border-collapse text-xs sm:text-sm"><thead><tr>';
+      html += '<th class="sticky top-0 left-0 z-20 bg-slate-200 border border-slate-300 px-2.5 py-2 text-center font-bold text-slate-600 min-w-[46px]">#</th>';
+      for (let c = 0; c < maxColCount; c++) {
+        html += `<th class="sticky top-0 z-10 bg-slate-100 border border-slate-300 px-3 py-2 text-center font-bold text-slate-700 min-w-[88px]">${colIndexToLetter(c)}</th>`;
+      }
+      html += '</tr></thead><tbody>';
+
+      for (let rIdx = startRow; rIdx < endRow; rIdx++) {
+        const row = gridData[rIdx];
+        const totalFlag = isTotalRow(row, rIdx);
+        const rowBg = totalFlag ? 'bg-blue-50/80 font-bold text-blue-950' : 'bg-white hover:bg-slate-50/80';
+
+        html += `<tr class="${rowBg}">`;
+        html += `<td class="sticky left-0 z-10 bg-slate-50 border border-slate-200 px-2.5 py-2 text-center font-semibold text-slate-500 select-none">${rIdx + 1}</td>`;
+
+        for (let cIdx = 0; cIdx < maxColCount; cIdx++) {
+          const cell = row[cIdx] || { value: '', isNum: false, edited: false, autoCalc: false };
+          let cellClasses = 'border border-slate-200 px-3 py-2 whitespace-nowrap focus:outline-none focus:ring-2 focus:ring-blue-500 focus:bg-white ';
+          if (cell.isNum) cellClasses += 'text-right tabular-nums ';
+          if (cell.autoCalc) cellClasses += 'bg-emerald-100 text-emerald-950 font-bold ';
+          else if (cell.edited) cellClasses += 'bg-amber-100 text-amber-950 font-semibold ';
+
+          const displayVal = cell.isNum && typeof cell.value === 'number'
+            ? formatNumber(cell.value, cell.raw)
+            : (cell.value ?? '');
+
+          html += `<td class="${cellClasses}" contenteditable="true" data-r="${rIdx}" data-c="${cIdx}">${escapeHtml(String(displayVal))}</td>`;
+        }
+        html += '</tr>';
+      }
+
+      html += '</tbody></table>';
+      wrapper.innerHTML = html;
+
+      wrapper.querySelectorAll('td[contenteditable="true"]').forEach(td => {
+        td.addEventListener('blur', handleCellEdit);
+        td.addEventListener('keydown', (e) => {
+          if (e.key === 'Enter') {
+            e.preventDefault();
+            td.blur();
+          }
+        });
+      });
+    }
+
+    // ==================== EDIT & INTERACTIVE CHANGE PROMPT ====================
+    function handleCellEdit(e) {
+      const td = e.target;
+      const r = parseInt(td.dataset.r, 10);
+      const c = parseInt(td.dataset.c, 10);
+      const newText = td.textContent.trim();
+
+      if (!gridData[r][c]) {
+        gridData[r][c] = { value: '', raw: '', formula: null, isNum: false, edited: false, autoCalc: false, pdfMeta: null };
+      }
+      const cell = gridData[r][c];
+
+      const oldNum = cell.isNum ? Number(cell.value) : parseNumeric(String(cell.value));
+      const newNum = parseNumeric(newText);
+
+      if (newNum !== null) {
+        const baseOld = oldNum !== null ? oldNum : 0;
+        if (newNum === baseOld && cell.isNum) return;
+
+        const delta = newNum - baseOld;
+        const candidates = findCandidateTargetCells(r, c, newNum, delta);
+
+        if (document.getElementById('askBeforeApply').checked && candidates.length > 0) {
+          pendingEdit = { r, c, newNum, oldVal: cell.value, delta, candidates };
+          openTargetModal(pendingEdit);
+        } else {
+          applyEditAndTargets(r, c, newNum, delta, candidates);
+        }
+      } else {
+        if (String(cell.value) !== newText) {
+          cell.value = newText;
+          cell.isNum = false;
+          cell.edited = true;
+          cell.autoCalc = false;
+          renderGrid();
+        }
+      }
+    }
+
+    function findCandidateTargetCells(editedRow, editedCol, newNum, delta) {
+      const candidates = [];
+
+      // 1. Dependent rows below in the same column (up to next total row, capped at 25 rows)
+      if (!isTotalRow(gridData[editedRow], editedRow)) {
+        let addedBelow = 0;
+        for (let r = editedRow + 1; r < gridData.length && addedBelow < 25; r++) {
+          if (isTotalRow(gridData[r], r)) break;
+          const target = gridData[r][editedCol];
+          if (target && target.isNum && !target.formula) {
+            const nextVal = Number((Number(target.value) + delta).toFixed(4));
+            candidates.push({
+              r,
+              c: editedCol,
+              newVal: nextVal,
+              checked: false,
+              label: `Row ${r + 1}, Col ${colIndexToLetter(editedCol)}: ${target.value} → ${nextVal} (Δ ${delta >= 0 ? '+' : ''}${Number(delta.toFixed(2))})`,
+              desc: 'Dependent row below in same column'
+            });
+            addedBelow++;
+          }
+        }
+      }
+
+      // 2. Detected Total / Grand Total rows in the same column
+      const totalIndices = getTargetTotalRowIndices();
+      totalIndices.forEach((tIdx) => {
+        if (tIdx === editedRow) return;
+        const tCell = gridData[tIdx]?.[editedCol];
+        if (tCell && !tCell.formula) {
+          const currentT = tCell.isNum ? Number(tCell.value) : 0;
+          const nextT = Number((currentT + delta).toFixed(4));
+          candidates.push({
+            r: tIdx,
+            c: editedCol,
+            newVal: nextT,
+            checked: true,
+            label: `Row ${tIdx + 1} (Total), Col ${colIndexToLetter(editedCol)}: ${currentT} → ${nextT}`,
+            desc: 'Column Total / Summary row'
+          });
+        }
+      });
+
+      // 3. Horizontal Row Total / Amount column on the right in same row
+      if (!isTotalRow(gridData[editedRow], editedRow)) {
+        const row = gridData[editedRow];
+        for (let c = editedCol + 1; c < row.length; c++) {
+          const h = getColumnHeader(c).toLowerCase();
+          const isSumCol = ['total', 'amount', 'net', 'sum'].some(k => h.includes(k));
+          if (isSumCol && row[c] && row[c].isNum && !row[c].formula) {
+            const currentRowT = Number(row[c].value);
+            const nextRowT = Number((currentRowT + delta).toFixed(4));
+            candidates.push({
+              r: editedRow,
+              c,
+              newVal: nextRowT,
+              checked: true,
+              label: `Row ${editedRow + 1} (${h || 'Total'}), Col ${colIndexToLetter(c)}: ${currentRowT} → ${nextRowT}`,
+              desc: 'Horizontal Row Total / Amount column'
+            });
+            break;
+          }
+        }
+      }
+
+      return candidates;
+    }
+
+    function openTargetModal(editObj) {
+      const { r, c, newNum, oldVal, candidates } = editObj;
+      document.getElementById('modalTitle').textContent = `Cell ${colIndexToLetter(c)}${r + 1} Changed: ${oldVal} → ${newNum}`;
+      document.getElementById('modalSubtitle').textContent = 'Which cells should change? Tick the dependent rows or totals below:';
+
+      const body = document.getElementById('modalBody');
+      body.innerHTML = candidates.map((item, idx) => `
+        <label class="flex items-start gap-2.5 p-2.5 rounded-xl border border-slate-200 hover:bg-slate-50 cursor-pointer transition">
+          <input type="checkbox" data-idx="${idx}" ${item.checked ? 'checked' : ''} class="mt-1 w-4 h-4 rounded text-blue-600 border-slate-300" />
+          <div class="leading-snug">
+            <div class="font-semibold text-slate-800">${escapeHtml(item.label)}</div>
+            <div class="text-xs text-slate-500 mt-0.5">${escapeHtml(item.desc)}</div>
+          </div>
+        </label>
+      `).join('');
+
+      const modal = document.getElementById('targetModal');
+      modal.classList.remove('hidden');
+      modal.classList.add('flex');
+    }
+
+    function toggleAllModalCheckboxes(state) {
+      document.querySelectorAll('#modalBody input[type="checkbox"]').forEach(cb => {
+        cb.checked = state;
+      });
+    }
+
+    function closeModal() {
+      const modal = document.getElementById('targetModal');
+      modal.classList.add('hidden');
+      modal.classList.remove('flex');
+    }
+
+    function cancelPendingEdit() {
+      closeModal();
+      pendingEdit = null;
+      renderGrid();
+    }
+
+    function applyOnlyEditedCell() {
+      if (!pendingEdit) return;
+      const { r, c, newNum, delta } = pendingEdit;
+      closeModal();
+      pendingEdit = null;
+      applyEditAndTargets(r, c, newNum, delta, []);
+    }
+
+    function confirmSelectedTargets() {
+      if (!pendingEdit) return;
+      const { r, c, newNum, delta, candidates } = pendingEdit;
+      const checkedBoxes = document.querySelectorAll('#modalBody input[type="checkbox"]');
+      const selected = [];
+      checkedBoxes.forEach((box) => {
+        if (box.checked) {
+          const idx = parseInt(box.dataset.idx, 10);
+          if (candidates[idx]) selected.push(candidates[idx]);
+        }
+      });
+      closeModal();
+      pendingEdit = null;
+      applyEditAndTargets(r, c, newNum, delta, selected);
+    }
+
+    function applyEditAndTargets(r, c, newNum, delta, selectedTargets) {
+      const mainCell = gridData[r][c];
+      mainCell.value = newNum;
+      mainCell.isNum = true;
+      mainCell.edited = true;
+      mainCell.autoCalc = false;
+
+      let appliedCount = 0;
+      selectedTargets.forEach((t) => {
+        const targetCell = gridData[t.r]?.[t.c];
+        if (!targetCell) return;
+        targetCell.value = t.newVal;
+        targetCell.isNum = true;
+        targetCell.edited = true;
+        targetCell.autoCalc = true;
+        appliedCount++;
+      });
+
+      showLog(`Saved ${colIndexToLetter(c)}${r + 1} = ${newNum} (Δ ${delta >= 0 ? '+' : ''}${Number(delta.toFixed(2))}) • Updated ${appliedCount} selected cell(s).`);
+      renderGrid();
+    }
+
+    async function recalculateAllDirect() {
+      const totalIndices = getTargetTotalRowIndices();
+      let count = 0;
+      let prevTotalIdx = -1;
+
+      for (let i = 0; i < totalIndices.length; i++) {
+        if (i > 0 && i % 20 === 0) await yieldToMain();
+        const tIdx = totalIndices[i];
+        const startIdx = prevTotalIdx + 1;
+        const totalRow = gridData[tIdx];
+
+        for (let c = 0; c < totalRow.length; c++) {
+          const tCell = totalRow[c];
+          if (!tCell || tCell.formula) continue;
+
+          let sum = 0;
+          let hasNumericAbove = false;
+          for (let r = startIdx; r < tIdx; r++) {
+            if (isTotalRow(gridData[r], r)) continue;
+            const dCell = gridData[r][c];
+            if (dCell && dCell.isNum && typeof dCell.value === 'number') {
+              sum += Number(dCell.value);
+              hasNumericAbove = true;
+            }
+          }
+
+          if (hasNumericAbove && tCell.isNum) {
+            const rounded = Number(sum.toFixed(4));
+            if (Math.abs(rounded - Number(tCell.value)) > 0.0001) {
+              tCell.value = rounded;
+              tCell.edited = true;
+              tCell.autoCalc = true;
+              count++;
+            }
+          }
+        }
+        prevTotalIdx = tIdx;
+      }
+
+      showLog(`Recalculated totals: updated ${count} total cell(s).`);
+      renderGrid();
+    }
+
+    function getTargetTotalRowIndices() {
+      const selectedRow = document.getElementById('totalRowSelect').value;
+      if (selectedRow !== 'auto') {
+        const idx = parseInt(selectedRow, 10);
+        return gridData[idx] ? [idx] : [];
+      }
+      const list = [];
+      for (let rIdx = 0; rIdx < gridData.length; rIdx++) {
+        if (isTotalRow(gridData[rIdx], rIdx)) list.push(rIdx);
+      }
+      return list;
+    }
+
+    function getColumnHeader(colIdx) {
+      for (let r = 0; r < Math.min(5, gridData.length); r++) {
+        const val = gridData[r][colIdx]?.value;
+        if (typeof val === 'string' && val.trim()) return val.trim();
+      }
+      return '';
+    }
+
+    // ==================== EXPORT AS-IS ORIGINAL FORMAT ====================
+    async function exportFile() {
+      if (fileType === 'excel') {
+        exportExcelAsIs();
+      } else if (fileType === 'pdf') {
+        await exportPDFAsIs();
+      }
+    }
+
+    function exportExcelAsIs() {
+      const sheet = workbook.Sheets[currentSheetName];
+      gridData.forEach((row, rIdx) => {
+        row.forEach((cell, cIdx) => {
+          if (!cell || !cell.edited) return;
+          const addr = cell.addr || XLSX.utils.encode_cell({ r: rIdx, c: cIdx });
+          if (!sheet[addr]) sheet[addr] = {};
+
+          if (cell.isNum) {
+            sheet[addr].t = 'n';
+            sheet[addr].v = Number(cell.value);
+            delete sheet[addr].w;
+          } else {
+            sheet[addr].t = 's';
+            sheet[addr].v = String(cell.value);
+            delete sheet[addr].w;
+          }
+        });
+      });
+
+      const outName = originalFileName.replace(/\.(xlsx|xls)$/i, '_updated.xlsx');
+      XLSX.writeFile(workbook, outName, { cellStyles: true, bookSST: true });
+      showLog(`Exported ${outName} with original styles, borders, merges, and column widths intact.`);
+    }
+
+    async function exportPDFAsIs() {
+      const statusEl = document.getElementById('fileStatus');
+      statusEl.textContent = 'Generating updated PDF...';
+      await yieldToMain();
+
+      try {
+        const { PDFDocument, rgb, StandardFonts } = PDFLib;
+        const pdfDoc = await PDFDocument.load(pdfOriginalBytes);
+        const font = await pdfDoc.embedFont(StandardFonts.Helvetica);
+        const boldFont = await pdfDoc.embedFont(StandardFonts.HelveticaBold);
+        const pages = pdfDoc.getPages();
+
+        for (let rIdx = 0; rIdx < gridData.length; rIdx++) {
+          if (rIdx > 0 && rIdx % 100 === 0) await yieldToMain();
+          const row = gridData[rIdx];
+          const totalFlag = isTotalRow(row, rIdx);
+
+          for (let cIdx = 0; cIdx < row.length; cIdx++) {
+            const cell = row[cIdx];
+            if (!cell || !cell.edited || !cell.pdfMeta) continue;
+            const meta = cell.pdfMeta;
+            const page = pages[meta.pageIndex];
+            if (!page) continue;
+            const fontSize = Math.max(7, Math.min(14, meta.height * 0.85));
+
+            const newText = cell.isNum
+              ? formatNumber(cell.value, cell.raw)
+              : String(cell.value);
+
+            const coverWidth = Math.max(meta.width + 6, newText.length * (fontSize * 0.58) + 4);
+            page.drawRectangle({
+              x: meta.x - 1.5,
+              y: meta.y - 1.5,
+              width: coverWidth,
+              height: fontSize + 3,
+              color: rgb(1, 1, 1)
+            });
+
+            page.drawText(newText, {
+              x: meta.x,
+              y: meta.y,
+              size: fontSize,
+              font: totalFlag ? boldFont : font,
+              color: rgb(0, 0, 0)
+            });
+          }
+        }
+
+        const modifiedBytes = await pdfDoc.save({ useObjectStreams: false });
+        const blob = new Blob([modifiedBytes], { type: 'application/pdf' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        const outName = originalFileName.replace(/\.pdf$/i, '') + '_updated.pdf';
+        a.download = outName;
+        a.click();
+        URL.revokeObjectURL(url);
+        statusEl.textContent = `Exported: ${outName}`;
+        showLog(`Exported ${outName} preserving exact original PDF page layout and coordinates.`);
+      } catch (err) {
+        // Fallback summary/table PDF if original PDF is encrypted/restricted for direct editing
+        const { PDFDocument, rgb, StandardFonts } = PDFLib;
+        const fallbackDoc = await PDFDocument.create();
+        const font = await fallbackDoc.embedFont(StandardFonts.Helvetica);
+        let page = fallbackDoc.addPage([595, 842]);
+        let yPos = 800;
+
+        page.drawText(`Updated Data Export: ${originalFileName || 'Document'}`, { x: 40, y: yPos, size: 12, font, color: rgb(0, 0, 0) });
+        yPos -= 24;
+
+        for (let rIdx = 0; rIdx < gridData.length; rIdx++) {
+          if (yPos < 50) {
+            page = fallbackDoc.addPage([595, 842]);
+            yPos = 800;
+          }
+          const line = (gridData[rIdx] || [])
+            .map(c => c && c.isNum ? formatNumber(c.value, c.raw) : String(c ? c.value : ''))
+            .filter(Boolean)
+            .join('  |  ')
+            .slice(0, 110);
+
+          if (line) {
+            page.drawText(line, { x: 40, y: yPos, size: 9, font, color: rgb(0.1, 0.1, 0.1) });
+            yPos -= 15;
+          }
+        }
+
+        const bytes = await fallbackDoc.save();
+        const blob = new Blob([bytes], { type: 'application/pdf' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        const outName = (originalFileName || 'document').replace(/\.pdf$/i, '') + '_updated.pdf';
+        a.download = outName;
+        a.click();
+        URL.revokeObjectURL(url);
+        statusEl.textContent = `Exported (Fallback PDF): ${outName}`;
+        showLog(`Original PDF could not be modified directly; generated clean table PDF fallback (${outName}).`);
+      }
+    }
+
+    // ==================== HELPERS ====================
+    function parseNumeric(str) {
+      if (typeof str === 'number') return str;
+      const cleaned = String(str).replace(/[,₹$%\s]/g, '');
+      if (cleaned === '' || isNaN(Number(cleaned))) return null;
+      return Number(cleaned);
+    }
+
+    function formatNumber(num, rawTemplate) {
+      const rawStr = String(rawTemplate || '');
+      const hasComma = rawStr.includes(',');
+      const decMatch = rawStr.match(/\.(\d+)/);
+      const decimals = decMatch ? decMatch[1].length : (Number.isInteger(num) ? 0 : 2);
+
+      if (hasComma) {
+        return Number(num).toLocaleString('en-IN', {
+          minimumFractionDigits: decimals,
+          maximumFractionDigits: decimals
+        });
+      }
+      return decimals > 0 ? Number(num).toFixed(decimals) : String(Math.round(num * 100) / 100);
+    }
+
+    function escapeHtml(str) {
+      return str.replace(/[&<>"']/g, m => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[m]));
+    }
+  </script>
+</body>
+</html>
+```
