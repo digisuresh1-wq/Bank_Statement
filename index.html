@@ -1,137 +1,365 @@
-import re
-import pdfplumber
-import pandas as pd
-
-PDF_PATH = "AccountStatement_18122026_11516_updated (7).pdf"
-OUT_CSV = "updated_statement_ledger.csv"
-OUT_XLSX = "updated_statement_ledger.xlsx"
-
-NEW_SALARY = 68320.00
-# Options:
-#   "ALL"   -> All CEMTEX DEP BY SALARY rows become 68320.00
-#   "FIRST" -> Only the first salary row becomes 68320.00
-#   "LAST"  -> Only the last salary row becomes 68320.00
-SALARY_MODE = "ALL"
-
-BROUGHT_FORWARD = 1155.63  # From Statement Summary (1,155.63CR)
-
-
-def parse_amt(val):
-    if val is None:
-        return None
-    s = re.sub(r"[^\d.]", "", str(val).strip())
-    if not s or s == ".":
-        return None
-    try:
-        return float(s)
-    except ValueError:
-        return None
-
-
-def extract_rows(pdf_path):
-    rows = []
-    current = None
-
-    with pdfplumber.open(pdf_path) as pdf:
-        for page_num, page in enumerate(pdf.pages, start=1):
-            tables = page.extract_tables() or []
-            for table in tables:
-                for raw_row in table:
-                    cells = [(c or "").strip().replace("\n", " ") for c in raw_row]
-                    if not any(cells):
-                        continue
-
-                    # Skip headers / summary lines
-                    joined = " ".join(cells)
-                    if "Value Date" in joined and "Balance" in joined:
-                        continue
-                    if "Statement Summary" in joined or "Brought Forward" in joined:
-                        continue
-
-                    date_match = re.match(r"^\d{2}/\d{2}/\d{4}$", cells[0])
-                    if date_match:
-                        if current:
-                            rows.append(current)
-
-                        # Typical SBI columns: Value Date, Post Date, Details, Ref/Chq, Debit, Credit, Balance
-                        value_date = cells[0]
-                        post_date = cells[1] if len(cells) > 1 else ""
-                        details = cells[2] if len(cells) > 2 else ""
-                        ref_no = cells[3] if len(cells) > 3 else ""
-                        debit = parse_amt(cells[4]) if len(cells) > 4 else None
-                        credit = parse_amt(cells[5]) if len(cells) > 5 else None
-                        balance = parse_amt(cells[6]) if len(cells) > 6 else None
-
-                        current = {
-                            "page": page_num,
-                            "value_date": value_date,
-                            "post_date": post_date,
-                            "details": details,
-                            "ref_no": ref_no,
-                            "debit": debit if debit is not None else 0.0,
-                            "credit": credit if credit is not None else 0.0,
-                            "orig_balance": balance,
-                        }
-                    elif current:
-                        # Continuation line for wrapped UPI details
-                        extra = " ".join(c for c in cells if c and not re.match(r"^(No|Cheque)$", c))
-                        if extra:
-                            current["details"] = (current["details"] + " " + extra).strip()
-
-    if current:
-        rows.append(current)
-    return rows
-
-
-def update_salary_and_balances(rows):
-    salary_indices = [
-        i for i, r in enumerate(rows)
-        if "CEMTEX DEP BY SALARY" in r["details"].upper()
-    ]
-
-    if SALARY_MODE == "ALL":
-        targets = set(salary_indices)
-    elif SALARY_MODE == "FIRST":
-        targets = set(salary_indices[:1])
-    elif SALARY_MODE == "LAST":
-        targets = set(salary_indices[-1:])
-    else:
-        raise ValueError("Invalid SALARY_MODE")
-
-    running_bal = BROUGHT_FORWARD
-    total_debits = 0.0
-    total_credits = 0.0
-
-    for i, r in enumerate(rows):
-        if i in targets:
-            r["credit"] = NEW_SALARY
-            r["salary_updated"] = True
-        else:
-            r["salary_updated"] = False
-
-        running_bal = round(running_bal - r["debit"] + r["credit"], 2)
-        r["new_balance"] = running_bal
-
-        total_debits = round(total_debits + r["debit"], 2)
-        total_credits = round(total_credits + r["credit"], 2)
-
-    summary = {
-        "brought_forward": BROUGHT_FORWARD,
-        "tx_count": len(rows),
-        "salary_rows_updated": len(targets),
-        "total_debits": total_debits,
-        "total_credits": total_credits,
-        "closing_balance": running_bal,
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>SBI Statement Salary Updater & Balance Recalculator</title>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+  <style>
+    * { box-sizing: border-box; font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif; }
+    body { margin: 0; padding: 16px; background: #0f172a; color: #e2e8f0; }
+    .container { max-width: 1100px; margin: 0 auto; }
+    h1 { font-size: 1.4rem; margin: 0 0 12px; color: #38bdf8; }
+    .card { background: #1e293b; border: 1px solid #334155; border-radius: 10px; padding: 16px; margin-bottom: 16px; }
+    .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 12px; }
+    label { display: block; font-size: 0.8rem; color: #94a3b8; margin-bottom: 4px; }
+    input, select, button {
+      width: 100%; padding: 10px; border-radius: 6px; border: 1px solid #475569;
+      background: #0f172a; color: #f1f5f9; font-size: 0.95rem;
     }
-    return rows, summary
+    button { background: #0284c7; border: none; font-weight: 600; cursor: pointer; }
+    button:hover { background: #0369a1; }
+    button:disabled { background: #475569; cursor: not-allowed; }
+    .btn-row { display: flex; gap: 10px; flex-wrap: wrap; margin-top: 12px; }
+    .btn-row button { width: auto; flex: 1; min-width: 140px; }
+    .btn-green { background: #16a34a; }
+    .btn-green:hover { background: #15803d; }
+    .btn-amber { background: #d97706; }
+    .btn-amber:hover { background: #b45309; }
+    #status { margin-top: 10px; font-size: 0.9rem; color: #38bdf8; }
+    .summary { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; }
+    .stat { background: #0f172a; padding: 10px; border-radius: 8px; border: 1px solid #334155; }
+    .stat .k { font-size: 0.75rem; color: #94a3b8; }
+    .stat .v { font-size: 1.05rem; font-weight: 700; color: #f8fafc; margin-top: 2px; }
+    .table-wrap { overflow-x: auto; max-height: 55vh; border: 1px solid #334155; border-radius: 8px; }
+    table { width: 100%; border-collapse: collapse; font-size: 0.82rem; }
+    th, td { padding: 8px 10px; border-bottom: 1px solid #334155; text-align: left; white-space: nowrap; }
+    th { background: #0f172a; position: sticky; top: 0; color: #38bdf8; }
+    td.num { text-align: right; font-variant-numeric: tabular-nums; }
+    tr.salary-row { background: rgba(22, 163, 74, 0.22); }
+    .details-cell { max-width: 300px; overflow: hidden; text-overflow: ellipsis; }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <h1>SBI Statement Salary Updater &amp; Balance Recalculator</h1>
 
+    <div class="card">
+      <div class="grid">
+        <div>
+          <label for="pdfFile">Upload Statement PDF</label>
+          <input type="file" id="pdfFile" accept="application/pdf" />
+        </div>
+        <div>
+          <label for="newSalary">New Salary Amount (INR)</label>
+          <input type="number" id="newSalary" value="68320" step="0.01" />
+        </div>
+        <div>
+          <label for="broughtForward">Brought Forward (Opening Bal)</label>
+          <input type="number" id="broughtForward" value="1155.63" step="0.01" />
+        </div>
+        <div>
+          <label for="salaryMode">Salary Rows to Update</label>
+          <select id="salaryMode">
+            <option value="ALL">All Salary Rows</option>
+            <option value="FIRST">First Salary Row Only</option>
+            <option value="LAST">Last Salary Row Only</option>
+          </select>
+        </div>
+      </div>
 
-if __name__ == "__main__":
-    raw_rows = extract_rows(PDF_PATH)
-    updated_rows, summary = update_salary_and_balances(raw_rows)
+      <div class="btn-row">
+        <button id="processBtn">Process PDF &amp; Recalculate</button>
+        <button id="downloadCsvBtn" class="btn-green" disabled>Download CSV</button>
+        <button id="downloadXlsxBtn" class="btn-amber" disabled>Download Excel (.xlsx)</button>
+      </div>
+      <div id="status">Select your PDF and click "Process PDF &amp; Recalculate".</div>
+    </div>
 
-    df = pd.DataFrame(updated_rows)
-    df.to_csv(OUT_CSV, index=False)
-    df.to_excel(OUT_XLSX, index=False)
+    <div class="card" id="summaryCard" style="display:none;">
+      <div class="summary" id="summaryGrid"></div>
+    </div>
 
-    print("Summary:", summary)
+    <div class="card" id="tableCard" style="display:none;">
+      <div class="table-wrap">
+        <table id="resultTable">
+          <thead>
+            <tr>
+              <th>Page</th>
+              <th>Value Date</th>
+              <th>Post Date</th>
+              <th>Details</th>
+              <th class="num">Debit</th>
+              <th class="num">Credit</th>
+              <th class="num">Orig Balance</th>
+              <th class="num">New Balance</th>
+            </tr>
+          </thead>
+          <tbody></tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    pdfjsLib.GlobalWorkerOptions.workerSrc =
+      "https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js";
+
+    let processedRows = [];
+
+    const fmt = (n) => (n === null || n === undefined || isNaN(n))
+      ? ""
+      : Number(n).toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+
+    const parseAmt = (str) => {
+      if (!str) return null;
+      const cleaned = str.replace(/[^\d.]/g, "");
+      if (!cleaned || cleaned === ".") return null;
+      const val = parseFloat(cleaned);
+      return isNaN(val) ? null : val;
+    };
+
+    function groupItemsIntoLines(items) {
+      const lines = [];
+      const sorted = items
+        .map(it => ({
+          str: it.str.trim(),
+          x: it.transform[4],
+          y: it.transform[5]
+        }))
+        .filter(it => it.str.length > 0)
+        .sort((a, b) => (b.y - a.y) || (a.x - b.x));
+
+      for (const item of sorted) {
+        const line = lines.find(l => Math.abs(l.y - item.y) <= 3.5);
+        if (line) {
+          line.items.push(item);
+        } else {
+          lines.push({ y: item.y, items: [item] });
+        }
+      }
+
+      for (const line of lines) {
+        line.items.sort((a, b) => a.x - b.x);
+        line.text = line.items.map(i => i.str).join(" ");
+      }
+      return lines;
+    }
+
+    function extractRowsFromLines(lines, pageNum, state) {
+      const dateRe = /^(\d{2}\/\d{2}\/\d{4})\s+(\d{2}\/\d{2}\/\d{4})\s+(.*)$/;
+      const moneyRe = /^\d{1,3}(?:,\d{2,3})*\.\d{2}$/;
+
+      for (const line of lines) {
+        const txt = line.text.trim();
+        if (!txt) continue;
+        if (/Value Date.*Balance/i.test(txt) || /Statement Summary/i.test(txt) || /Brought Forward/i.test(txt)) {
+          continue;
+        }
+        if (/^Page no\./i.test(txt) || /computer generated statement/i.test(txt)) {
+          continue;
+        }
+
+        const m = txt.match(dateRe);
+        if (m) {
+          if (state.current) state.rows.push(state.current);
+
+          const valueDate = m[1];
+          const postDate = m[2];
+          let rest = m[3].trim();
+
+          // Extract trailing amounts (Balance, Credit/Debit) by X-coordinate heuristics
+          const amountItems = line.items.filter(it => moneyRe.test(it.str.replace(/CR|DR/gi, "").trim()));
+          let origBalance = null, debit = 0, credit = 0;
+
+          if (amountItems.length >= 1) {
+            const last = amountItems[amountItems.length - 1];
+            origBalance = parseAmt(last.str);
+            if (amountItems.length >= 2) {
+              const prev = amountItems[amountItems.length - 2];
+              const amt = parseAmt(prev.str) || 0;
+              // Use X position or text clue (CR/DEP/INTEREST vs DR/WDL) to assign Debit vs Credit
+              const isCreditHint = /DEP TFR|CEMTEX DEP|INTEREST CREDIT|UPI\/CR|CSH DEP/i.test(rest);
+              if (amountItems.length >= 3) {
+                debit = parseAmt(amountItems[amountItems.length - 3].str) || 0;
+                credit = amt;
+              } else if (isCreditHint || prev.x >= 400) {
+                credit = amt;
+              } else {
+                debit = amt;
+              }
+            }
+          }
+
+          // Strip trailing amounts from details
+          for (const ai of amountItems) {
+            rest = rest.replace(ai.str, "").trim();
+          }
+
+          state.current = {
+            page: pageNum,
+            value_date: valueDate,
+            post_date: postDate,
+            details: rest.replace(/\s+/g, " ").trim(),
+            debit,
+            credit,
+            orig_balance: origBalance,
+            new_balance: 0,
+            salary_updated: false
+          };
+        } else if (state.current) {
+          // If salary keyword appears on a continuation line, capture it
+          if (!/^(No|Cheque)$/i.test(txt)) {
+            state.current.details = (state.current.details + " " + txt).replace(/\s+/g, " ").trim();
+          }
+          // Check if credit/debit appeared on a wrapped line
+          if (/CEMTEX DEP BY SALARY/i.test(state.current.details) && state.current.credit === 0 && state.current.debit > 0) {
+            state.current.credit = state.current.debit;
+            state.current.debit = 0;
+          }
+        }
+      }
+    }
+
+    async function processPDF() {
+      const fileInput = document.getElementById("pdfFile");
+      const statusEl = document.getElementById("status");
+      if (!fileInput.files.length) {
+        statusEl.textContent = "Please upload a PDF file first.";
+        return;
+      }
+
+      const newSalary = parseFloat(document.getElementById("newSalary").value) || 68320;
+      const broughtForward = parseFloat(document.getElementById("broughtForward").value) || 1155.63;
+      const salaryMode = document.getElementById("salaryMode").value;
+
+      statusEl.textContent = "Reading PDF pages...";
+      const arrayBuffer = await fileInput.files[0].arrayBuffer();
+      const pdf = await pdfjsLib.getDocument({ data: arrayBuffer }).promise;
+
+      const state = { rows: [], current: null };
+      for (let p = 1; p <= pdf.numPages; p++) {
+        statusEl.textContent = `Parsing page ${p} of ${pdf.numPages}...`;
+        const page = await pdf.getPage(p);
+        const content = await page.getTextContent();
+        const lines = groupItemsIntoLines(content.items);
+        extractRowsFromLines(lines, p, state);
+      }
+      if (state.current) state.rows.push(state.current);
+
+      const rows = state.rows;
+      const salaryIndices = rows
+        .map((r, idx) => (/CEMTEX DEP BY SALARY/i.test(r.details) ? idx : -1))
+        .filter(idx => idx !== -1);
+
+      let targets = new Set();
+      if (salaryMode === "ALL") targets = new Set(salaryIndices);
+      else if (salaryMode === "FIRST" && salaryIndices.length) targets.add(salaryIndices[0]);
+      else if (salaryMode === "LAST" && salaryIndices.length) targets.add(salaryIndices[salaryIndices.length - 1]);
+
+      let running = broughtForward;
+      let totalDebits = 0;
+      let totalCredits = 0;
+
+      rows.forEach((r, i) => {
+        if (targets.has(i)) {
+          r.debit = 0;
+          r.credit = newSalary;
+          r.salary_updated = true;
+        }
+        running = Math.round((running - r.debit + r.credit) * 100) / 100;
+        r.new_balance = running;
+        totalDebits = Math.round((totalDebits + r.debit) * 100) / 100;
+        totalCredits = Math.round((totalCredits + r.credit) * 100) / 100;
+      });
+
+      processedRows = rows;
+      renderSummary({
+        broughtForward,
+        txCount: rows.length,
+        salaryUpdated: targets.size,
+        totalDebits,
+        totalCredits,
+        closingBalance: running
+      });
+      renderTable(rows);
+
+      document.getElementById("downloadCsvBtn").disabled = rows.length === 0;
+      document.getElementById("downloadXlsxBtn").disabled = rows.length === 0;
+      statusEl.textContent = `Done! Parsed ${rows.length} rows and updated ${targets.size} salary row(s).`;
+    }
+
+    function renderSummary(s) {
+      document.getElementById("summaryCard").style.display = "block";
+      document.getElementById("summaryGrid").innerHTML = `
+        <div class="stat"><div class="k">Brought Forward</div><div class="v">${fmt(s.broughtForward)}</div></div>
+        <div class="stat"><div class="k">Transactions</div><div class="v">${s.txCount}</div></div>
+        <div class="stat"><div class="k">Salary Rows Updated</div><div class="v">${s.salaryUpdated}</div></div>
+        <div class="stat"><div class="k">Total Debits</div><div class="v">${fmt(s.totalDebits)}</div></div>
+        <div class="stat"><div class="k">Total Credits</div><div class="v">${fmt(s.totalCredits)}</div></div>
+        <div class="stat"><div class="k">Closing Balance</div><div class="v">${fmt(s.closingBalance)}</div></div>
+      `;
+    }
+
+    function renderTable(rows) {
+      document.getElementById("tableCard").style.display = "block";
+      const tbody = document.querySelector("#resultTable tbody");
+      tbody.innerHTML = rows.map(r => `
+        <tr class="${r.salary_updated ? "salary-row" : ""}">
+          <td>${r.page}</td>
+          <td>${r.value_date}</td>
+          <td>${r.post_date}</td>
+          <td class="details-cell" title="${r.details.replace(/"/g, "&quot;")}">${r.details}</td>
+          <td class="num">${r.debit ? fmt(r.debit) : ""}</td>
+          <td class="num">${r.credit ? fmt(r.credit) : ""}</td>
+          <td class="num">${r.orig_balance !== null ? fmt(r.orig_balance) : ""}</td>
+          <td class="num">${fmt(r.new_balance)}</td>
+        </tr>
+      `).join("");
+    }
+
+    function downloadCSV() {
+      const headers = ["Page", "Value Date", "Post Date", "Details", "Debit", "Credit", "Orig Balance", "New Balance", "Salary Updated"];
+      const lines = [headers.join(",")];
+      for (const r of processedRows) {
+        const safeDetails = `"${r.details.replace(/"/g, '""')}"`;
+        lines.push([
+          r.page, r.value_date, r.post_date, safeDetails,
+          r.debit.toFixed(2), r.credit.toFixed(2),
+          r.orig_balance !== null ? r.orig_balance.toFixed(2) : "",
+          r.new_balance.toFixed(2),
+          r.salary_updated ? "YES" : "NO"
+        ].join(","));
+      }
+      const blob = new Blob([lines.join("\n")], { type: "text/csv;charset=utf-8;" });
+      const a = document.createElement("a");
+      a.href = URL.createObjectURL(blob);
+      a.download = "updated_statement_ledger.csv";
+      a.click();
+    }
+
+    function downloadXLSX() {
+      const data = processedRows.map(r => ({
+        Page: r.page,
+        "Value Date": r.value_date,
+        "Post Date": r.post_date,
+        Details: r.details,
+        Debit: r.debit,
+        Credit: r.credit,
+        "Orig Balance": r.orig_balance,
+        "New Balance": r.new_balance,
+        "Salary Updated": r.salary_updated ? "YES" : "NO"
+      }));
+      const ws = XLSX.utils.json_to_sheet(data);
+      const wb = XLSX.utils.book_new();
+      XLSX.utils.book_append_sheet(wb, ws, "Updated Statement");
+      XLSX.writeFile(wb, "updated_statement_ledger.xlsx");
+    }
+
+    document.getElementById("processBtn").addEventListener("click", processPDF);
+    document.getElementById("downloadCsvBtn").addEventListener("click", downloadCSV);
+    document.getElementById("downloadXlsxBtn").addEventListener("click", downloadXLSX);
+  </script>
+</body>
+</html>
