@@ -3,11 +3,12 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Excel & PDF Live Editor</title>
+  <title>Excel & PDF Live Editor (OCR Enabled)</title>
   <script src="https://cdn.jsdelivr.net/npm/xlsx-js-style@1.2.0/dist/xlsx.bundle.js"></script>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
   <script src="https://unpkg.com/pdf-lib@1.17.1/dist/pdf-lib.min.js"></script>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js"></script>
   <style>
     :root {
       --primary: #1e40af;
@@ -108,11 +109,7 @@
       border: 1px solid #fecaca;
       color: #991b1b;
     }
-    .alert.ok {
-      background: #f0fdf4;
-      border-color: #bbf7d0;
-      color: #166534;
-    }
+    .alert.ok { background: #f0fdf4; border-color: #bbf7d0; color: #166534; }
 
     .pager-bar {
       display: none;
@@ -221,11 +218,10 @@
 <body>
 <div class="container">
 
-  <!-- Header -->
   <div class="card header">
     <div>
-      <h1>Excel & PDF Live Editor</h1>
-      <p>Edit numbers, apply bulk rules (e.g. Salary → 68320), cascade balances, and download as PDF, Excel, or CSV.</p>
+      <h1>Excel & PDF Live Editor (OCR Enabled)</h1>
+      <p>Scanned/image PDFs → OCR text recognition → live editing, Salary bulk rule, totals & export.</p>
     </div>
     <div class="controls">
       <input type="file" id="fileInput" accept=".xlsx,.xls,.pdf,application/pdf,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" hidden />
@@ -238,14 +234,19 @@
     </div>
   </div>
 
-  <!-- Options & PDF Password -->
   <div class="card">
     <div class="options-row" style="margin-bottom:10px;">
       <span class="status-badge" id="fileStatus">No file loaded</span>
       <label>
-        PDF Password (optional):
-        <input type="password" id="pdfPasswordInput" placeholder="Enter if locked" style="width:150px;" />
+        PDF Password:
+        <input type="password" id="pdfPasswordInput" placeholder="Optional" style="width:130px;" />
       </label>
+      <label>
+        OCR Pages Limit:
+        <input type="number" id="ocrPagesLimit" value="5" min="1" max="999" style="width:72px;" />
+      </label>
+      <label><input type="checkbox" id="autoOcrCheckbox" checked /> Auto OCR if image PDF</label>
+      <button class="btn" id="runOcrBtn" onclick="runOcrOnLoadedPdf()" disabled>🔍 Run OCR Now</button>
       <label><input type="checkbox" id="askBeforeApply" checked /> Ask which cells should change</label>
       <label>
         Total Row:
@@ -254,7 +255,6 @@
       <button class="btn" id="recalcBtn" onclick="recalculateAllDirect()" disabled>🔄 Recalculate Totals</button>
     </div>
 
-    <!-- Bulk Rule Bar -->
     <div class="options-row" style="padding-top:10px; border-top:1px solid #e2e8f0;">
       <strong style="color:var(--primary);">Bulk Update Rule:</strong>
       <label>Match Row Text: <input type="text" id="bulkKeyword" value="SALARY" style="width:120px;" /></label>
@@ -268,7 +268,6 @@
   <div class="alert" id="alertBox"></div>
   <div class="sheet-tabs" id="sheetTabs"></div>
 
-  <!-- Pagination -->
   <div class="card pager-bar" id="pagerBar">
     <span id="pagerInfo">Rows 1–100</span>
     <div style="display:flex; gap:6px; align-items:center;">
@@ -278,16 +277,14 @@
     </div>
   </div>
 
-  <!-- Editable Grid -->
   <div class="grid-wrapper" id="gridWrapper">
     <div class="empty-state">
-      <h3>Upload an Excel (.xlsx/.xls) or PDF (.pdf) file to begin</h3>
-      <p>Yellow = Manually Edited &nbsp;|&nbsp; Green = Auto-Calculated / Cascaded &nbsp;|&nbsp; Blue = Total Row</p>
+      <h3>Upload an image/scanned PDF or Excel file to begin</h3>
+      <p>If a PDF has 0 selectable text rows, OCR automatically converts page images into editable rows.</p>
     </div>
   </div>
 </div>
 
-<!-- Confirmation Modal -->
 <div class="modal-backdrop" id="targetModal">
   <div class="modal-box">
     <div class="modal-head">
@@ -306,16 +303,9 @@
 <script>
   pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
 
-  let fileType = null;
-  let originalFileName = '';
-  let workbook = null;
-  let currentSheetName = '';
-  let gridData = [];
-  let maxColCount = 1;
-  let pdfOriginalBytes = null;
-  let pendingEdit = null;
-  let viewPage = 0;
-  let lastBlobUrl = null;
+  let fileType = null, originalFileName = '', workbook = null, currentSheetName = '';
+  let gridData = [], maxColCount = 1, pdfOriginalBytes = null, pdfDocInstance = null;
+  let pendingEdit = null, viewPage = 0, lastBlobUrl = null;
 
   const ROWS_PER_PAGE = 100;
   const TOTAL_KEYWORDS = ['total', 'grand total', 'sub total', 'subtotal', 'net', 'sum', 'balance', 'closing'];
@@ -341,18 +331,12 @@
     if (lastBlobUrl) URL.revokeObjectURL(lastBlobUrl);
     const url = URL.createObjectURL(blob);
     lastBlobUrl = url;
-
     const linkEl = document.getElementById('manualDownloadLink');
-    linkEl.href = url;
-    linkEl.download = filename;
-    linkEl.textContent = `📎 Save ${filename}`;
+    linkEl.href = url; linkEl.download = filename; linkEl.textContent = `📎 Save ${filename}`;
     linkEl.style.display = 'inline-flex';
-
     const a = document.createElement('a');
-    a.href = url;
-    a.download = filename;
-    document.body.appendChild(a);
-    a.click();
+    a.href = url; a.download = filename;
+    document.body.appendChild(a); a.click();
     setTimeout(() => a.remove(), 1500);
   }
 
@@ -365,6 +349,7 @@
     try {
       if (lower.endsWith('.xlsx') || lower.endsWith('.xls')) {
         fileType = 'excel';
+        document.getElementById('runOcrBtn').disabled = true;
         await loadExcel(file);
       } else {
         fileType = 'pdf';
@@ -373,14 +358,12 @@
     } catch (err) {
       document.getElementById('fileStatus').textContent = 'Error loading file';
       showAlert('Error loading file: ' + (err?.message || err));
-    } finally {
-      e.target.value = '';
-    }
+    } finally { e.target.value = ''; }
   });
 
   function loadSampleSheet() {
-    fileType = 'sample';
-    originalFileName = 'sample_salary_statement.xlsx';
+    fileType = 'sample'; originalFileName = 'sample_salary_statement.xlsx';
+    document.getElementById('runOcrBtn').disabled = true;
     hideAlert();
     const rows = [
       ['Date', 'Description', 'Credit / Salary', 'Debit', 'Balance'],
@@ -390,16 +373,12 @@
       ['10/11/2026', 'BILLS', 0, 5000, 115000],
       ['', 'Total', 130000, 15000, 115000]
     ];
-    gridData = rows.map(r => r.map(v => ({
-      value: v, raw: String(v), formula: null, isNum: typeof v === 'number', edited: false, autoCalc: false, pdfMeta: null
-    })));
-    maxColCount = 5;
-    viewPage = 0;
+    gridData = rows.map(r => r.map(v => ({ value: v, raw: String(v), formula: null, isNum: typeof v === 'number', edited: false, autoCalc: false, pdfMeta: null })));
+    maxColCount = 5; viewPage = 0;
     document.getElementById('sheetTabs').innerHTML = '';
     document.getElementById('fileStatus').textContent = 'Sample Statement loaded';
     setControlsEnabled(true);
-    populateDropdowns();
-    renderGrid();
+    populateDropdowns(); renderGrid();
   }
 
   async function loadExcel(file) {
@@ -413,8 +392,7 @@
   }
 
   function renderSheetTabs() {
-    const el = document.getElementById('sheetTabs');
-    el.innerHTML = '';
+    const el = document.getElementById('sheetTabs'); el.innerHTML = '';
     if (fileType !== 'excel' || !workbook) return;
     workbook.SheetNames.forEach(name => {
       const btn = document.createElement('button');
@@ -426,26 +404,21 @@
   }
 
   async function selectSheet(sheetName) {
-    currentSheetName = sheetName;
-    renderSheetTabs();
+    currentSheetName = sheetName; renderSheetTabs();
     const sheet = workbook.Sheets[sheetName];
     const range = XLSX.utils.decode_range(sheet['!ref'] || 'A1:A1');
-    gridData = [];
-    maxColCount = Math.max(1, range.e.c - range.s.c + 1);
+    gridData = []; maxColCount = Math.max(1, range.e.c - range.s.c + 1);
     for (let r = range.s.r; r <= range.e.r; r++) {
       if ((r - range.s.r) % 200 === 0) await yieldToMain();
       const row = [];
       for (let c = range.s.c; c <= range.e.c; c++) {
         const addr = XLSX.utils.encode_cell({ r, c });
-        const cell = sheet[addr];
-        const v = cell?.v ?? '';
+        const cell = sheet[addr]; const v = cell?.v ?? '';
         row.push({ value: v, raw: String(v), formula: cell?.f || null, isNum: typeof v === 'number', edited: false, autoCalc: false, addr });
       }
       gridData.push(row);
     }
-    viewPage = 0;
-    await populateDropdowns();
-    renderGrid();
+    viewPage = 0; await populateDropdowns(); renderGrid();
   }
 
   async function loadPDF(file) {
@@ -453,48 +426,38 @@
     statusEl.textContent = `Reading PDF: ${file.name}...`;
     pdfOriginalBytes = await file.arrayBuffer();
 
-    let pdf = null;
-    let password = document.getElementById('pdfPasswordInput').value || '';
+    let pdf = null, password = document.getElementById('pdfPasswordInput').value || '';
     for (let attempt = 0; attempt < 4; attempt++) {
       try {
-        pdf = await pdfjsLib.getDocument({
-          data: pdfOriginalBytes.slice(0),
-          password,
-          disableAutoFetch: true,
-          disableStream: true
-        }).promise;
+        pdf = await pdfjsLib.getDocument({ data: pdfOriginalBytes.slice(0), password, disableAutoFetch: true, disableStream: true }).promise;
         break;
       } catch (err) {
         if (err?.name === 'PasswordException') {
-          const entered = prompt(attempt === 0 ? 'This PDF is password protected. Enter password:' : 'Incorrect password. Try again:');
-          if (entered === null) throw new Error('Password entry cancelled.');
+          const entered = prompt(attempt === 0 ? 'PDF password:' : 'Incorrect password, try again:');
+          if (entered === null) throw new Error('Password cancelled.');
           password = entered;
           document.getElementById('pdfPasswordInput').value = entered;
-        } else {
-          throw err;
-        }
+        } else throw err;
       }
     }
     if (!pdf) throw new Error('Unable to unlock PDF.');
+    pdfDocInstance = pdf;
+    document.getElementById('runOcrBtn').disabled = false;
 
     document.getElementById('sheetTabs').innerHTML = '';
-    gridData = [];
-    maxColCount = 1;
+    gridData = []; maxColCount = 1;
 
     for (let p = 1; p <= pdf.numPages; p++) {
-      statusEl.textContent = `Loading PDF: Page ${p} / ${pdf.numPages}...`;
-      await yieldToMain();
+      if (p === 1 || p % 5 === 0) {
+        statusEl.textContent = `Reading text: Page ${p} / ${pdf.numPages}...`;
+        await yieldToMain();
+      }
       const page = await pdf.getPage(p);
       const viewport = page.getViewport({ scale: 1.0 });
       const tc = await page.getTextContent();
       const rowsMap = [];
-      const items = tc.items || [];
-
-      for (let i = 0; i < items.length; i++) {
-        if (i > 0 && i % 200 === 0) await yieldToMain();
-        const item = items[i];
-        const str = (item?.str || '').trim();
-        if (!str) continue;
+      for (const item of (tc.items || [])) {
+        const str = (item?.str || '').trim(); if (!str) continue;
         const x = item.transform[4], y = item.transform[5], width = item.width || 20, height = item.height || 10;
         let row = rowsMap.find(r => Math.abs(r.y - y) <= 5);
         if (!row) { row = { y, items: [] }; rowsMap.push(row); }
@@ -511,11 +474,67 @@
       }
     }
 
+    if (gridData.length === 0 && document.getElementById('autoOcrCheckbox').checked) {
+      await runOcrOnLoadedPdf();
+      return;
+    }
+
     viewPage = 0;
     statusEl.textContent = `PDF: ${file.name} (${pdf.numPages} pages, ${gridData.length} rows)`;
-    setControlsEnabled(true);
+    setControlsEnabled(gridData.length > 0);
     await populateDropdowns();
     renderGrid();
+  }
+
+  async function runOcrOnLoadedPdf() {
+    if (!pdfDocInstance) return;
+    const statusEl = document.getElementById('fileStatus');
+    const limit = Math.max(1, parseInt(document.getElementById('ocrPagesLimit').value, 10) || 5);
+    const pagesToScan = Math.min(pdfDocInstance.numPages, limit);
+
+    gridData = [];
+    maxColCount = 1;
+    showAlert(`Running OCR on ${pagesToScan} of ${pdfDocInstance.numPages} page(s)...`, true);
+
+    const worker = await Tesseract.createWorker('eng');
+    try {
+      for (let p = 1; p <= pagesToScan; p++) {
+        statusEl.textContent = `OCR Scanning Page ${p} / ${pagesToScan}...`;
+        await yieldToMain();
+
+        const page = await pdfDocInstance.getPage(p);
+        const viewport = page.getViewport({ scale: 1.5 });
+        const canvas = document.createElement('canvas');
+        canvas.width = Math.floor(viewport.width);
+        canvas.height = Math.floor(viewport.height);
+        const ctx = canvas.getContext('2d');
+        await page.render({ canvasContext: ctx, viewport }).promise;
+
+        const ret = await worker.recognize(canvas);
+        const text = ret?.data?.text || '';
+        const lines = text.split(/\r?\n/).map(l => l.trim()).filter(Boolean);
+
+        for (const line of lines) {
+          // Split columns by 2+ spaces, tabs, or pipes
+          const parts = line.split(/\s{2,}|\t+|\|/).map(s => s.trim()).filter(Boolean);
+          const cols = parts.length > 1 ? parts : [line];
+          if (cols.length > maxColCount) maxColCount = cols.length;
+          gridData.push(cols.map(str => {
+            const num = parseNumeric(str);
+            return { value: num !== null ? num : str, raw: str, formula: null, isNum: num !== null, edited: false, autoCalc: false, pdfMeta: null };
+          }));
+        }
+      }
+    } finally {
+      await worker.terminate();
+    }
+
+    viewPage = 0;
+    statusEl.textContent = `OCR Done: ${pagesToScan} pages (${gridData.length} editable rows)`;
+    setControlsEnabled(gridData.length > 0);
+    await populateDropdowns();
+    renderGrid();
+    showAlert(`OCR complete: ${gridData.length} rows are now editable. Increase "OCR Pages Limit" to scan more pages.`, true);
   }
 
   async function populateDropdowns() {
@@ -524,20 +543,13 @@
     for (let idx = 0; idx < gridData.length; idx++) {
       if (idx > 0 && idx % 400 === 0) await yieldToMain();
       if (isTotalRow(gridData[idx], idx) || idx === gridData.length - 1) {
-        const opt = document.createElement('option');
-        opt.value = String(idx);
-        opt.textContent = `Row ${idx + 1}`;
-        totalSel.appendChild(opt);
+        const opt = document.createElement('option'); opt.value = String(idx); opt.textContent = `Row ${idx + 1}`; totalSel.appendChild(opt);
       }
     }
-
     const colSel = document.getElementById('bulkTargetCol');
     colSel.innerHTML = '<option value="auto">First Amount Col</option>';
     for (let c = 0; c < maxColCount; c++) {
-      const opt = document.createElement('option');
-      opt.value = String(c);
-      opt.textContent = `Col ${colIndexToLetter(c)}`;
-      colSel.appendChild(opt);
+      const opt = document.createElement('option'); opt.value = String(c); opt.textContent = `Col ${colIndexToLetter(c)}`; colSel.appendChild(opt);
     }
   }
 
@@ -546,38 +558,22 @@
     if (selected !== 'auto' && rIdx === parseInt(selected, 10)) return true;
     return row.some(c => typeof c.value === 'string' && TOTAL_KEYWORDS.some(k => c.value.toLowerCase().includes(k)));
   }
-
-  function colIndexToLetter(idx) {
-    let s = ''; idx++;
-    while (idx > 0) { const m = (idx - 1) % 26; s = String.fromCharCode(65 + m) + s; idx = Math.floor((idx - m) / 26); }
-    return s;
-  }
-
-  function changeViewPage(d) {
-    const totalPages = Math.max(1, Math.ceil(gridData.length / ROWS_PER_PAGE));
-    viewPage = Math.max(0, Math.min(totalPages - 1, viewPage + d));
-    renderGrid();
-  }
+  function colIndexToLetter(idx) { let s = ''; idx++; while (idx > 0) { const m = (idx - 1) % 26; s = String.fromCharCode(65 + m) + s; idx = Math.floor((idx - m) / 26); } return s; }
+  function changeViewPage(d) { viewPage = Math.max(0, Math.min(Math.max(1, Math.ceil(gridData.length / ROWS_PER_PAGE)) - 1, viewPage + d)); renderGrid(); }
 
   function renderGrid() {
-    const wrapper = document.getElementById('gridWrapper');
-    const pager = document.getElementById('pagerBar');
+    const wrapper = document.getElementById('gridWrapper'), pager = document.getElementById('pagerBar');
     if (!gridData.length) { pager.style.display = 'none'; return; }
-
     const totalPages = Math.max(1, Math.ceil(gridData.length / ROWS_PER_PAGE));
-    const start = viewPage * ROWS_PER_PAGE;
-    const end = Math.min(gridData.length, start + ROWS_PER_PAGE);
-
+    const start = viewPage * ROWS_PER_PAGE, end = Math.min(gridData.length, start + ROWS_PER_PAGE);
     pager.style.display = 'flex';
     document.getElementById('pagerInfo').textContent = `Rows ${start + 1}–${end} of ${gridData.length}`;
     document.getElementById('pageIndicator').textContent = `Page ${viewPage + 1} / ${totalPages}`;
     document.getElementById('prevPageBtn').disabled = viewPage === 0;
     document.getElementById('nextPageBtn').disabled = viewPage >= totalPages - 1;
-
     let html = '<table><thead><tr><th>#</th>';
     for (let c = 0; c < maxColCount; c++) html += `<th>${colIndexToLetter(c)}</th>`;
     html += '</tr></thead><tbody>';
-
     for (let r = start; r < end; r++) {
       const row = gridData[r];
       html += `<tr class="${isTotalRow(row, r) ? 'total-row' : ''}"><td class="row-num">${r + 1}</td>`;
@@ -594,68 +590,47 @@
     wrapper.querySelectorAll('td[contenteditable="true"]').forEach(td => td.addEventListener('blur', handleCellEdit));
   }
 
+  function findLastNumericCol(row) {
+    for (let c = row.length - 1; c >= 0; c--) if (row[c] && row[c].isNum) return c;
+    return -1;
+  }
+
   function applyBulkRule() {
     const keyword = document.getElementById('bulkKeyword').value.trim().toLowerCase();
     const newVal = parseFloat(document.getElementById('bulkNewValue').value);
     const colSetting = document.getElementById('bulkTargetCol').value;
     const doCascade = document.getElementById('bulkCascade').checked;
+    if (!keyword || isNaN(newVal)) { showAlert('Enter valid match text and numeric value.'); return; }
 
-    if (!keyword || isNaN(newVal)) {
-      showAlert('Enter a valid match text (e.g. SALARY) and numeric new value.');
-      return;
-    }
-
-    let matchedRows = 0;
-    let cascadedCells = 0;
-
+    let matchedRows = 0, cascadedCells = 0;
     for (let r = 0; r < gridData.length; r++) {
       const row = gridData[r];
-      const matches = row.some(c => typeof c.value === 'string' && c.value.toLowerCase().includes(keyword));
-      if (!matches) continue;
-
-      let targetCol = colSetting !== 'auto' ? parseInt(colSetting, 10) : row.findIndex(c => c && c.isNum && Number(c.value) > 0);
+      if (!row.some(c => typeof c.value === 'string' && c.value.toLowerCase().includes(keyword))) continue;
+      const targetCol = colSetting !== 'auto' ? parseInt(colSetting, 10) : row.findIndex(c => c && c.isNum && Number(c.value) > 0);
       if (targetCol < 0 || !row[targetCol]) continue;
-
       const oldNum = row[targetCol].isNum ? Number(row[targetCol].value) : (parseNumeric(row[targetCol].value) ?? 0);
       const delta = newVal - oldNum;
       if (Math.abs(delta) < 0.0001) continue;
 
-      row[targetCol].value = newVal;
-      row[targetCol].isNum = true;
-      row[targetCol].edited = true;
-      row[targetCol].autoCalc = false;
+      row[targetCol].value = newVal; row[targetCol].isNum = true; row[targetCol].edited = true; row[targetCol].autoCalc = false;
       matchedRows++;
 
       if (doCascade) {
         const balCol = findLastNumericCol(row);
-        if (balCol > targetCol && row[balCol]?.isNum) {
-          row[balCol].value = Number((Number(row[balCol].value) + delta).toFixed(2));
-          row[balCol].edited = true;
-          row[balCol].autoCalc = true;
-          cascadedCells++;
-        }
-        for (let nr = r + 1; nr < gridData.length; nr++) {
-          const nextRow = gridData[nr];
-          if (balCol > targetCol && nextRow[balCol]?.isNum) {
-            nextRow[balCol].value = Number((Number(nextRow[balCol].value) + delta).toFixed(2));
-            nextRow[balCol].edited = true;
-            nextRow[balCol].autoCalc = true;
-            cascadedCells++;
+        if (balCol > targetCol) {
+          for (let nr = r; nr < gridData.length; nr++) {
+            const cCell = gridData[nr][balCol];
+            if (cCell?.isNum) {
+              cCell.value = Number((Number(cCell.value) + delta).toFixed(2));
+              cCell.edited = true; cCell.autoCalc = true; cascadedCells++;
+            }
           }
         }
       }
     }
-
     recalculateAllDirect(true);
-    showAlert(`Bulk rule applied: updated ${matchedRows} "${keyword.toUpperCase()}" row(s) to ${newVal} and cascaded ${cascadedCells} following cell(s).`, true);
+    showAlert(`Bulk rule applied: updated ${matchedRows} "${keyword.toUpperCase()}" row(s) to ${newVal}, cascaded ${cascadedCells} cell(s).`, true);
     renderGrid();
-  }
-
-  function findLastNumericCol(row) {
-    for (let c = row.length - 1; c >= 0; c--) {
-      if (row[c] && row[c].isNum) return c;
-    }
-    return -1;
   }
 
   function handleCellEdit(e) {
@@ -664,22 +639,14 @@
     const cell = gridData[r][c];
     const oldNum = cell.isNum ? Number(cell.value) : parseNumeric(cell.value);
     const newNum = parseNumeric(text);
-
-    if (newNum === null) {
-      cell.value = text; cell.isNum = false; cell.edited = true; cell.autoCalc = false; renderGrid(); return;
-    }
+    if (newNum === null) { cell.value = text; cell.isNum = false; cell.edited = true; cell.autoCalc = false; renderGrid(); return; }
     const baseOld = oldNum ?? 0;
     if (newNum === baseOld && cell.isNum) return;
-
-    const delta = newNum - baseOld;
-    const candidates = [];
-
+    const delta = newNum - baseOld, candidates = [];
     for (let i = r + 1; i < gridData.length && candidates.length < 20; i++) {
       if (isTotalRow(gridData[i], i)) break;
       const t = gridData[i][c];
-      if (t?.isNum && !t.formula) {
-        candidates.push({ r: i, c, newVal: Number((Number(t.value) + delta).toFixed(4)), checked: false, label: `Row ${i + 1}, Col ${colIndexToLetter(c)}: ${t.value} → ${Number((Number(t.value) + delta).toFixed(4))}` });
-      }
+      if (t?.isNum && !t.formula) candidates.push({ r: i, c, newVal: Number((Number(t.value) + delta).toFixed(4)), checked: false, label: `Row ${i + 1}, Col ${colIndexToLetter(c)}: ${t.value} → ${Number((Number(t.value) + delta).toFixed(4))}` });
     }
     gridData.forEach((row, idx) => {
       if (idx !== r && isTotalRow(row, idx) && row[c] && !row[c].formula) {
@@ -687,18 +654,14 @@
         candidates.push({ r: idx, c, newVal: Number((cur + delta).toFixed(4)), checked: true, label: `Row ${idx + 1} (Total), Col ${colIndexToLetter(c)}: ${cur} → ${Number((cur + delta).toFixed(4))}` });
       }
     });
-
     if (document.getElementById('askBeforeApply').checked && candidates.length) {
       pendingEdit = { r, c, newNum, delta, candidates };
       document.getElementById('modalTitle').textContent = `Cell ${colIndexToLetter(c)}${r + 1}: ${cell.value} → ${newNum}`;
       document.getElementById('modalSubtitle').textContent = 'Select which dependent cells/totals should also update:';
       document.getElementById('modalBody').innerHTML = candidates.map((it, idx) => `<label class="target-item"><input type="checkbox" data-idx="${idx}" ${it.checked ? 'checked' : ''}/><span>${escapeHtml(it.label)}</span></label>`).join('');
       document.getElementById('targetModal').classList.add('open');
-    } else {
-      applyEdit(r, c, newNum, candidates.filter(x => x.checked));
-    }
+    } else applyEdit(r, c, newNum, candidates.filter(x => x.checked));
   }
-
   function closeModal() { document.getElementById('targetModal').classList.remove('open'); }
   function cancelPendingEdit() { closeModal(); pendingEdit = null; renderGrid(); }
   function applyOnlyEditedCell() { if (!pendingEdit) return; const { r, c, newNum } = pendingEdit; closeModal(); pendingEdit = null; applyEdit(r, c, newNum, []); }
@@ -722,22 +685,14 @@
       for (let c = 0; c < row.length; c++) {
         if (!row[c]?.isNum || row[c].formula) continue;
         let sum = 0, has = false;
-        for (let r = prev + 1; r < tIdx; r++) {
-          if (gridData[r][c]?.isNum && !isTotalRow(gridData[r], r)) { sum += Number(gridData[r][c].value); has = true; }
-        }
-        if (has && Math.abs(sum - row[c].value) > 0.0001) {
-          row[c].value = Number(sum.toFixed(4));
-          row[c].edited = true;
-          row[c].autoCalc = true;
-          count++;
-        }
+        for (let r = prev + 1; r < tIdx; r++) if (gridData[r][c]?.isNum && !isTotalRow(gridData[r], r)) { sum += Number(gridData[r][c].value); has = true; }
+        if (has && Math.abs(sum - row[c].value) > 0.0001) { row[c].value = Number(sum.toFixed(4)); row[c].edited = true; row[c].autoCalc = true; count++; }
       }
       prev = tIdx;
     });
     if (!silent) { showAlert(`Recalculated ${count} total cell(s).`, true); renderGrid(); }
   }
 
-  // ==================== DOWNLOAD EXCEL ====================
   function downloadExcel() {
     try {
       const outName = (originalFileName || 'updated').replace(/\.(pdf|xlsx|xls)$/i, '') + '_updated.xlsx';
@@ -753,34 +708,24 @@
         }));
       } else {
         wb = XLSX.utils.book_new();
-        const aoa = gridData.map(row => {
-          const outRow = [];
-          for (let c = 0; c < maxColCount; c++) outRow.push(row[c]?.value ?? '');
-          return outRow;
-        });
-        const ws = XLSX.utils.aoa_to_sheet(aoa);
-        XLSX.utils.book_append_sheet(wb, ws, 'Updated');
+        const aoa = gridData.map(row => Array.from({ length: maxColCount }, (_, c) => row[c]?.value ?? ''));
+        XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(aoa), 'Updated');
       }
       const out = XLSX.write(wb, { bookType: 'xlsx', type: 'array', cellStyles: true });
       triggerBlobDownload(new Blob([out], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }), outName);
       showAlert(`Downloaded ${outName}`, true);
-    } catch (err) {
-      showAlert('Excel export failed: ' + (err?.message || err));
-    }
+    } catch (err) { showAlert('Excel export failed: ' + (err?.message || err)); }
   }
 
-  // ==================== DOWNLOAD PDF ====================
   async function downloadPDF() {
     const outName = (originalFileName || 'updated').replace(/\.(pdf|xlsx|xls)$/i, '') + '_updated.pdf';
     try {
-      if (fileType === 'pdf' && pdfOriginalBytes) {
+      if (fileType === 'pdf' && pdfOriginalBytes && gridData.some(r => r.some(c => c?.pdfMeta))) {
         try {
           const { PDFDocument, rgb, StandardFonts } = PDFLib;
           const pdfDoc = await PDFDocument.load(pdfOriginalBytes, { ignoreEncryption: true });
           const font = await pdfDoc.embedFont(StandardFonts.Helvetica);
           const pages = pdfDoc.getPages();
-          let drewAny = false;
-
           gridData.forEach(row => row.forEach(cell => {
             if (!cell?.edited || !cell.pdfMeta) return;
             const m = cell.pdfMeta, page = pages[m.pageIndex];
@@ -789,22 +734,17 @@
             const txt = cell.isNum ? formatNumber(cell.value, cell.raw) : String(cell.value);
             page.drawRectangle({ x: m.x - 1.5, y: m.y - 1.5, width: Math.max(m.width + 6, txt.length * fs * 0.58 + 4), height: fs + 3, color: rgb(1, 1, 1) });
             page.drawText(txt, { x: m.x, y: m.y, size: fs, font, color: rgb(0, 0, 0) });
-            drewAny = true;
           }));
-
           const bytes = await pdfDoc.save({ useObjectStreams: false });
           triggerBlobDownload(new Blob([bytes], { type: 'application/pdf' }), outName);
-          showAlert(drewAny ? `Downloaded ${outName} (original PDF updated).` : `Downloaded ${outName}.`, true);
+          showAlert(`Downloaded ${outName}`, true);
           return;
-        } catch (_) {
-          // Encrypted/locked PDF fallback below
-        }
+        } catch (_) {}
       }
-
       const { jsPDF } = window.jspdf;
       const doc = new jsPDF({ orientation: 'portrait', unit: 'pt', format: 'a4' });
       doc.setFontSize(10);
-      doc.text(`Updated Export: ${originalFileName || 'Sheet'}`, 32, 36);
+      doc.text(`Updated OCR Export: ${originalFileName || 'Sheet'}`, 32, 36);
       let y = 58;
       for (let i = 0; i < gridData.length; i++) {
         const line = gridData[i].map(c => String(c?.value ?? '')).filter(Boolean).join(' | ').slice(0, 115);
@@ -814,10 +754,8 @@
         if (y > 800) { doc.addPage(); y = 36; }
       }
       triggerBlobDownload(doc.output('blob'), outName);
-      showAlert(`Downloaded ${outName}. Tap "Save File Link" if mobile auto-save is blocked.`, true);
-    } catch (err) {
-      showAlert('PDF export failed: ' + (err?.message || err));
-    }
+      showAlert(`Downloaded ${outName}`, true);
+    } catch (err) { showAlert('PDF export failed: ' + (err?.message || err)); }
   }
 
   function exportCSV() {
@@ -828,11 +766,7 @@
     showAlert(`Downloaded ${outName}`, true);
   }
 
-  function parseNumeric(v) {
-    if (typeof v === 'number') return v;
-    const s = String(v ?? '').replace(/[,₹$%\s]/g, '');
-    return s !== '' && !isNaN(Number(s)) ? Number(s) : null;
-  }
+  function parseNumeric(v) { if (typeof v === 'number') return v; const s = String(v ?? '').replace(/[,₹$%\s]/g, ''); return s !== '' && !isNaN(Number(s)) ? Number(s) : null; }
   function formatNumber(num, rawTemplate) {
     const rawStr = String(rawTemplate || '');
     const hasComma = rawStr.includes(',');
