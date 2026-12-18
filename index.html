@@ -63,8 +63,10 @@
     .btn:hover { background: #f1f5f9; }
     .btn-primary { background: var(--primary); color: #fff; border-color: var(--primary); }
     .btn-primary:hover { background: var(--primary-hover); }
-    .btn-success { background: #15803d; color: #fff; border-color: #15803d; }
-    .btn-success:hover { background: #166534; }
+    .btn-pdf { background: #b91c1c; color: #fff; border-color: #b91c1c; }
+    .btn-pdf:hover { background: #991b1b; }
+    .btn-excel { background: #15803d; color: #fff; border-color: #15803d; }
+    .btn-excel:hover { background: #166534; }
     .btn-warn { background: #b45309; color: #fff; border-color: #b45309; }
     .btn:disabled { opacity: 0.5; cursor: not-allowed; }
 
@@ -176,7 +178,6 @@
 
     .empty-state { padding: 48px 20px; text-align: center; color: var(--muted); }
 
-    /* Modal */
     .modal-backdrop {
       position: fixed;
       inset: 0;
@@ -224,13 +225,14 @@
   <div class="card header">
     <div>
       <h1>Excel & PDF Live Editor</h1>
-      <p>Unlock PDFs, bulk-update matching rows (e.g. Salary), cascade totals & balances, and export reliably.</p>
+      <p>Edit numbers, apply bulk rules (e.g. Salary → 68320), cascade balances, and download as PDF, Excel, or CSV.</p>
     </div>
     <div class="controls">
       <input type="file" id="fileInput" accept=".xlsx,.xls,.pdf,application/pdf,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" hidden />
       <button class="btn btn-primary" onclick="document.getElementById('fileInput').click()">📂 Upload Excel / PDF</button>
       <button class="btn" onclick="loadSampleSheet()">✨ Sample Sheet</button>
-      <button class="btn btn-success" id="exportBtn" onclick="exportFile()" disabled>⬇️ Download As-Is File</button>
+      <button class="btn btn-pdf" id="downloadPdfBtn" onclick="downloadPDF()" disabled>📕 Download PDF</button>
+      <button class="btn btn-excel" id="downloadExcelBtn" onclick="downloadExcel()" disabled>📗 Download Excel</button>
       <button class="btn" id="csvBtn" onclick="exportCSV()" disabled>📄 Download CSV</button>
       <a class="btn" id="manualDownloadLink" style="display:none;" target="_blank" rel="noopener">📎 Save File Link</a>
     </div>
@@ -328,7 +330,8 @@
   function hideAlert() { document.getElementById('alertBox').style.display = 'none'; }
 
   function setControlsEnabled(enabled) {
-    document.getElementById('exportBtn').disabled = !enabled;
+    document.getElementById('downloadPdfBtn').disabled = !enabled;
+    document.getElementById('downloadExcelBtn').disabled = !enabled;
     document.getElementById('csvBtn').disabled = !enabled;
     document.getElementById('recalcBtn').disabled = !enabled;
     document.getElementById('bulkApplyBtn').disabled = !enabled;
@@ -591,7 +594,6 @@
     wrapper.querySelectorAll('td[contenteditable="true"]').forEach(td => td.addEventListener('blur', handleCellEdit));
   }
 
-  // ==================== BULK RULE (e.g. Every SALARY = 68320 + Cascade) ====================
   function applyBulkRule() {
     const keyword = document.getElementById('bulkKeyword').value.trim().toLowerCase();
     const newVal = parseFloat(document.getElementById('bulkNewValue').value);
@@ -611,12 +613,7 @@
       const matches = row.some(c => typeof c.value === 'string' && c.value.toLowerCase().includes(keyword));
       if (!matches) continue;
 
-      let targetCol = -1;
-      if (colSetting !== 'auto') {
-        targetCol = parseInt(colSetting, 10);
-      } else {
-        targetCol = row.findIndex(c => c && c.isNum && Number(c.value) > 0);
-      }
+      let targetCol = colSetting !== 'auto' ? parseInt(colSetting, 10) : row.findIndex(c => c && c.isNum && Number(c.value) > 0);
       if (targetCol < 0 || !row[targetCol]) continue;
 
       const oldNum = row[targetCol].isNum ? Number(row[targetCol].value) : (parseNumeric(row[targetCol].value) ?? 0);
@@ -630,7 +627,6 @@
       matchedRows++;
 
       if (doCascade) {
-        // Update rightmost numeric column (commonly Balance) on this row and subsequent rows
         const balCol = findLastNumericCol(row);
         if (balCol > targetCol && row[balCol]?.isNum) {
           row[balCol].value = Number((Number(row[balCol].value) + delta).toFixed(2));
@@ -662,7 +658,6 @@
     return -1;
   }
 
-  // ==================== SINGLE CELL EDIT + PROMPT ====================
   function handleCellEdit(e) {
     const td = e.target, r = +td.dataset.r, c = +td.dataset.c, text = td.textContent.trim();
     if (!gridData[r][c]) gridData[r][c] = { value: '', raw: '', formula: null, isNum: false, edited: false, autoCalc: false, pdfMeta: null };
@@ -742,14 +737,13 @@
     if (!silent) { showAlert(`Recalculated ${count} total cell(s).`, true); renderGrid(); }
   }
 
-  // ==================== EXPORTS ====================
-  async function exportFile() {
+  // ==================== DOWNLOAD EXCEL ====================
+  function downloadExcel() {
     try {
-      if (fileType === 'excel' || fileType === 'sample') {
-        const wb = workbook || XLSX.utils.book_new();
-        const sheetName = currentSheetName || 'Sheet1';
-        const sheet = wb.Sheets[sheetName] || XLSX.utils.aoa_to_sheet(gridData.map(r => r.map(c => c.value)));
-        if (!wb.Sheets[sheetName]) XLSX.utils.book_append_sheet(wb, sheet, sheetName);
+      const outName = (originalFileName || 'updated').replace(/\.(pdf|xlsx|xls)$/i, '') + '_updated.xlsx';
+      let wb = workbook;
+      if (fileType === 'excel' && wb && currentSheetName && wb.Sheets[currentSheetName]) {
+        const sheet = wb.Sheets[currentSheetName];
         gridData.forEach((row, r) => row.forEach((cell, c) => {
           const addr = cell.addr || XLSX.utils.encode_cell({ r, c });
           sheet[addr] = sheet[addr] || {};
@@ -757,20 +751,36 @@
           sheet[addr].v = cell.isNum ? Number(cell.value) : String(cell.value ?? '');
           delete sheet[addr].w;
         }));
-        const out = XLSX.write(wb, { bookType: 'xlsx', type: 'array', cellStyles: true });
-        const outName = (originalFileName || 'updated').replace(/\.(xlsx|xls)$/i, '') + '_updated.xlsx';
-        triggerBlobDownload(new Blob([out], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }), outName);
-        showAlert(`Downloaded ${outName}`, true);
-        return;
+      } else {
+        wb = XLSX.utils.book_new();
+        const aoa = gridData.map(row => {
+          const outRow = [];
+          for (let c = 0; c < maxColCount; c++) outRow.push(row[c]?.value ?? '');
+          return outRow;
+        });
+        const ws = XLSX.utils.aoa_to_sheet(aoa);
+        XLSX.utils.book_append_sheet(wb, ws, 'Updated');
       }
+      const out = XLSX.write(wb, { bookType: 'xlsx', type: 'array', cellStyles: true });
+      triggerBlobDownload(new Blob([out], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }), outName);
+      showAlert(`Downloaded ${outName}`, true);
+    } catch (err) {
+      showAlert('Excel export failed: ' + (err?.message || err));
+    }
+  }
 
+  // ==================== DOWNLOAD PDF ====================
+  async function downloadPDF() {
+    const outName = (originalFileName || 'updated').replace(/\.(pdf|xlsx|xls)$/i, '') + '_updated.pdf';
+    try {
       if (fileType === 'pdf' && pdfOriginalBytes) {
-        const outName = (originalFileName || 'updated').replace(/\.pdf$/i, '') + '_updated.pdf';
         try {
           const { PDFDocument, rgb, StandardFonts } = PDFLib;
           const pdfDoc = await PDFDocument.load(pdfOriginalBytes, { ignoreEncryption: true });
           const font = await pdfDoc.embedFont(StandardFonts.Helvetica);
           const pages = pdfDoc.getPages();
+          let drewAny = false;
+
           gridData.forEach(row => row.forEach(cell => {
             if (!cell?.edited || !cell.pdfMeta) return;
             const m = cell.pdfMeta, page = pages[m.pageIndex];
@@ -779,29 +789,34 @@
             const txt = cell.isNum ? formatNumber(cell.value, cell.raw) : String(cell.value);
             page.drawRectangle({ x: m.x - 1.5, y: m.y - 1.5, width: Math.max(m.width + 6, txt.length * fs * 0.58 + 4), height: fs + 3, color: rgb(1, 1, 1) });
             page.drawText(txt, { x: m.x, y: m.y, size: fs, font, color: rgb(0, 0, 0) });
+            drewAny = true;
           }));
+
           const bytes = await pdfDoc.save({ useObjectStreams: false });
           triggerBlobDownload(new Blob([bytes], { type: 'application/pdf' }), outName);
-          showAlert(`Downloaded ${outName} (original layout preserved).`, true);
-        } catch (pdfErr) {
-          const { jsPDF } = window.jspdf;
-          const doc = new jsPDF({ orientation: 'portrait', unit: 'pt', format: 'a4' });
-          doc.setFontSize(10);
-          doc.text(`Updated Rows Export: ${originalFileName}`, 32, 36);
-          let y = 58;
-          for (let i = 0; i < gridData.length; i++) {
-            const line = gridData[i].map(c => String(c?.value ?? '')).filter(Boolean).join(' | ').slice(0, 115);
-            if (!line) continue;
-            doc.text(`${i + 1}. ${line}`, 32, y);
-            y += 13;
-            if (y > 800) { doc.addPage(); y = 36; }
-          }
-          triggerBlobDownload(doc.output('blob'), outName);
-          showAlert(`Source PDF was encrypted/locked; exported updated rows PDF (${outName}). Tap "Save File Link" if auto-download is blocked.`, true);
+          showAlert(drewAny ? `Downloaded ${outName} (original PDF updated).` : `Downloaded ${outName}.`, true);
+          return;
+        } catch (_) {
+          // Encrypted/locked PDF fallback below
         }
       }
+
+      const { jsPDF } = window.jspdf;
+      const doc = new jsPDF({ orientation: 'portrait', unit: 'pt', format: 'a4' });
+      doc.setFontSize(10);
+      doc.text(`Updated Export: ${originalFileName || 'Sheet'}`, 32, 36);
+      let y = 58;
+      for (let i = 0; i < gridData.length; i++) {
+        const line = gridData[i].map(c => String(c?.value ?? '')).filter(Boolean).join(' | ').slice(0, 115);
+        if (!line) continue;
+        doc.text(`${i + 1}. ${line}`, 32, y);
+        y += 13;
+        if (y > 800) { doc.addPage(); y = 36; }
+      }
+      triggerBlobDownload(doc.output('blob'), outName);
+      showAlert(`Downloaded ${outName}. Tap "Save File Link" if mobile auto-save is blocked.`, true);
     } catch (err) {
-      showAlert('Export failed: ' + (err?.message || err));
+      showAlert('PDF export failed: ' + (err?.message || err));
     }
   }
 
