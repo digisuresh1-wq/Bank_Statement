@@ -9,70 +9,265 @@
   <script src="https://unpkg.com/pdf-lib@1.17.1/dist/pdf-lib.min.js"></script>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
   <style>
-    :root { --primary:#1e40af; --bg:#f8fafc; --card:#fff; --border:#cbd5e1; --text:#0f172a; --muted:#64748b; --total-bg:#eff6ff; --edited-bg:#fef9c3; --calc-bg:#dcfce7; }
-    * { box-sizing:border-box; font-family:'Segoe UI',system-ui,sans-serif; }
-    body { margin:0; background:var(--bg); color:var(--text); padding:12px; }
-    .container { max-width:1340px; margin:0 auto; }
-    .header,.options-bar,.grid-wrapper,.pager-bar { background:var(--card); border:1px solid var(--border); border-radius:12px; }
-    .header { padding:16px 20px; display:flex; flex-wrap:wrap; justify-content:space-between; gap:12px; margin-bottom:12px; }
-    .header h1 { margin:0 0 4px; font-size:19px; color:var(--primary); }
-    .header p { margin:0; font-size:13px; color:var(--muted); }
-    .controls { display:flex; flex-wrap:wrap; gap:8px; align-items:center; }
-    .btn { padding:9px 14px; border-radius:8px; border:1px solid var(--border); background:#fff; color:var(--text); font-weight:600; font-size:13px; cursor:pointer; text-decoration:none; display:inline-flex; align-items:center; gap:6px; }
-    .btn-primary { background:var(--primary); color:#fff; border-color:var(--primary); }
-    .btn-success { background:#15803d; color:#fff; border-color:#15803d; }
-    .btn:disabled { opacity:.5; cursor:not-allowed; }
-    .options-bar { padding:12px 16px; margin-bottom:12px; display:flex; flex-wrap:wrap; gap:12px; align-items:center; font-size:13px; }
-    .status-badge { padding:4px 10px; border-radius:999px; font-size:12px; font-weight:600; background:#e2e8f0; color:#334155; }
-    .alert { display:none; padding:10px 14px; border-radius:8px; margin-bottom:12px; font-size:13px; background:#fef2f2; border:1px solid #fecaca; color:#991b1b; }
-    .alert.ok { background:#f0fdf4; border-color:#bbf7d0; color:#166534; }
-    .pager-bar { display:none; justify-content:space-between; align-items:center; padding:8px 12px; margin-bottom:10px; font-size:13px; }
-    .grid-wrapper { overflow:auto; max-height:62vh; }
-    table { border-collapse:collapse; width:100%; font-size:13px; }
-    th,td { border:1px solid #e2e8f0; padding:7px 9px; min-width:80px; white-space:nowrap; }
-    th { background:#f1f5f9; position:sticky; top:0; z-index:2; }
-    td.row-num { background:#f8fafc; color:#64748b; font-weight:600; text-align:center; position:sticky; left:0; }
-    tr.total-row td { background:var(--total-bg); font-weight:700; color:#1e3a8a; }
-    td.edited-cell { background:var(--edited-bg) !important; }
-    td.auto-calc-cell { background:var(--calc-bg) !important; font-weight:700; }
-    td.num-cell { text-align:right; }
-    .empty-state { padding:45px 20px; text-align:center; color:var(--muted); }
-    .modal-backdrop { position:fixed; inset:0; background:rgba(15,23,42,.55); display:none; align-items:center; justify-content:center; z-index:999; padding:16px; }
-    .modal-backdrop.open { display:flex; }
-    .modal-box { background:#fff; border-radius:12px; border:1px solid var(--border); max-width:540px; width:100%; max-height:85vh; display:flex; flex-direction:column; overflow:hidden; }
-    .modal-head,.modal-foot { padding:12px 16px; background:#f8fafc; border-color:var(--border); }
-    .modal-head { border-bottom:1px solid var(--border); }
-    .modal-foot { border-top:1px solid var(--border); display:flex; justify-content:flex-end; gap:8px; }
-    .modal-body { padding:14px 16px; overflow-y:auto; font-size:13px; }
-    .target-item { display:flex; gap:10px; padding:8px 10px; border:1px solid #e2e8f0; border-radius:8px; margin-bottom:8px; }
+    :root {
+      --primary: #1e40af;
+      --primary-hover: #1d4ed8;
+      --bg: #f8fafc;
+      --card: #ffffff;
+      --border: #cbd5e1;
+      --text: #0f172a;
+      --muted: #64748b;
+      --total-bg: #eff6ff;
+      --edited-bg: #fef9c3;
+      --calc-bg: #dcfce7;
+    }
+    * { box-sizing: border-box; font-family: 'Segoe UI', system-ui, sans-serif; }
+    body { margin: 0; background: var(--bg); color: var(--text); padding: 12px; }
+    .container { max-width: 1360px; margin: 0 auto; }
+
+    .card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 14px 16px;
+      margin-bottom: 12px;
+      box-shadow: 0 1px 3px rgba(0,0,0,0.04);
+    }
+
+    .header {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: 12px;
+    }
+    .header h1 { margin: 0 0 3px; font-size: 19px; color: var(--primary); }
+    .header p { margin: 0; font-size: 12.5px; color: var(--muted); }
+
+    .controls { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+
+    .btn {
+      padding: 9px 13px;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+      background: #fff;
+      color: var(--text);
+      font-weight: 600;
+      font-size: 13px;
+      cursor: pointer;
+      text-decoration: none;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+    }
+    .btn:hover { background: #f1f5f9; }
+    .btn-primary { background: var(--primary); color: #fff; border-color: var(--primary); }
+    .btn-primary:hover { background: var(--primary-hover); }
+    .btn-success { background: #15803d; color: #fff; border-color: #15803d; }
+    .btn-success:hover { background: #166534; }
+    .btn-warn { background: #b45309; color: #fff; border-color: #b45309; }
+    .btn:disabled { opacity: 0.5; cursor: not-allowed; }
+
+    .options-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 12px;
+      align-items: center;
+      font-size: 13px;
+    }
+    .options-row label { display: flex; align-items: center; gap: 6px; font-weight: 500; }
+    .options-row input[type="text"],
+    .options-row input[type="password"],
+    .options-row input[type="number"],
+    .options-row select {
+      padding: 6px 8px;
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      font-size: 13px;
+      background: #fff;
+    }
+
+    .status-badge {
+      padding: 4px 10px;
+      border-radius: 999px;
+      font-size: 12px;
+      font-weight: 600;
+      background: #e2e8f0;
+      color: #334155;
+    }
+
+    .alert {
+      display: none;
+      padding: 10px 14px;
+      border-radius: 8px;
+      margin-bottom: 12px;
+      font-size: 13px;
+      background: #fef2f2;
+      border: 1px solid #fecaca;
+      color: #991b1b;
+    }
+    .alert.ok {
+      background: #f0fdf4;
+      border-color: #bbf7d0;
+      color: #166534;
+    }
+
+    .pager-bar {
+      display: none;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 8px;
+      padding: 8px 12px;
+      margin-bottom: 10px;
+      font-size: 13px;
+    }
+
+    .sheet-tabs { display: flex; gap: 6px; margin-bottom: 10px; flex-wrap: wrap; }
+    .tab-btn {
+      padding: 6px 12px;
+      border-radius: 6px;
+      border: 1px solid var(--border);
+      background: #fff;
+      cursor: pointer;
+      font-size: 13px;
+      font-weight: 600;
+    }
+    .tab-btn.active { background: var(--primary); color: #fff; border-color: var(--primary); }
+
+    .grid-wrapper {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      overflow: auto;
+      max-height: 62vh;
+    }
+    table { border-collapse: collapse; width: 100%; font-size: 13px; }
+    th, td {
+      border: 1px solid #e2e8f0;
+      padding: 7px 9px;
+      min-width: 82px;
+      white-space: nowrap;
+      text-align: left;
+    }
+    th {
+      background: #f1f5f9;
+      position: sticky;
+      top: 0;
+      z-index: 2;
+      text-align: center;
+      color: #334155;
+    }
+    td.row-num {
+      background: #f8fafc;
+      color: #64748b;
+      font-weight: 600;
+      text-align: center;
+      min-width: 46px;
+      position: sticky;
+      left: 0;
+      z-index: 1;
+    }
+    td[contenteditable="true"]:focus { outline: 2px solid var(--primary); background: #fff; }
+    tr.total-row td { background: var(--total-bg); font-weight: 700; color: #1e3a8a; }
+    td.edited-cell { background: var(--edited-bg) !important; font-weight: 600; }
+    td.auto-calc-cell { background: var(--calc-bg) !important; font-weight: 700; color: #14532d; }
+    td.num-cell { text-align: right; font-variant-numeric: tabular-nums; }
+
+    .empty-state { padding: 48px 20px; text-align: center; color: var(--muted); }
+
+    /* Modal */
+    .modal-backdrop {
+      position: fixed;
+      inset: 0;
+      background: rgba(15, 23, 42, 0.55);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      z-index: 999;
+      padding: 16px;
+    }
+    .modal-backdrop.open { display: flex; }
+    .modal-box {
+      background: #fff;
+      border-radius: 12px;
+      border: 1px solid var(--border);
+      max-width: 540px;
+      width: 100%;
+      max-height: 85vh;
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+    }
+    .modal-head, .modal-foot { padding: 12px 16px; background: #f8fafc; }
+    .modal-head { border-bottom: 1px solid var(--border); }
+    .modal-head h3 { margin: 0 0 4px; font-size: 16px; color: var(--primary); }
+    .modal-head p { margin: 0; font-size: 12px; color: var(--muted); }
+    .modal-body { padding: 12px 16px; overflow-y: auto; font-size: 13px; }
+    .target-item {
+      display: flex;
+      align-items: flex-start;
+      gap: 10px;
+      padding: 8px 10px;
+      border: 1px solid #e2e8f0;
+      border-radius: 8px;
+      margin-bottom: 8px;
+      cursor: pointer;
+    }
+    .modal-foot { border-top: 1px solid var(--border); display: flex; justify-content: flex-end; gap: 8px; flex-wrap: wrap; }
   </style>
 </head>
 <body>
 <div class="container">
-  <div class="header">
+
+  <!-- Header -->
+  <div class="card header">
     <div>
       <h1>Excel & PDF Live Editor</h1>
-      <p>Supports password-protected PDFs, cascade target prompts, and reliable mobile/desktop export.</p>
+      <p>Unlock PDFs, bulk-update matching rows (e.g. Salary), cascade totals & balances, and export reliably.</p>
     </div>
     <div class="controls">
       <input type="file" id="fileInput" accept=".xlsx,.xls,.pdf,application/pdf,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" hidden />
       <button class="btn btn-primary" onclick="document.getElementById('fileInput').click()">📂 Upload Excel / PDF</button>
-      <button class="btn" onclick="loadSampleSheet()">✨ Load Sample Sheet</button>
+      <button class="btn" onclick="loadSampleSheet()">✨ Sample Sheet</button>
       <button class="btn btn-success" id="exportBtn" onclick="exportFile()" disabled>⬇️ Download As-Is File</button>
+      <button class="btn" id="csvBtn" onclick="exportCSV()" disabled>📄 Download CSV</button>
       <a class="btn" id="manualDownloadLink" style="display:none;" target="_blank" rel="noopener">📎 Save File Link</a>
     </div>
   </div>
 
-  <div class="options-bar">
-    <span class="status-badge" id="fileStatus">No file loaded</span>
-    <label><input type="checkbox" id="askBeforeApply" checked /> Ask which cells should change</label>
-    <label>Total Row: <select id="totalRowSelect"><option value="auto">Auto Detect</option></select></label>
-    <button class="btn" id="recalcBtn" onclick="recalculateAllDirect()" disabled>🔄 Recalculate Totals</button>
+  <!-- Options & PDF Password -->
+  <div class="card">
+    <div class="options-row" style="margin-bottom:10px;">
+      <span class="status-badge" id="fileStatus">No file loaded</span>
+      <label>
+        PDF Password (optional):
+        <input type="password" id="pdfPasswordInput" placeholder="Enter if locked" style="width:150px;" />
+      </label>
+      <label><input type="checkbox" id="askBeforeApply" checked /> Ask which cells should change</label>
+      <label>
+        Total Row:
+        <select id="totalRowSelect"><option value="auto">Auto Detect</option></select>
+      </label>
+      <button class="btn" id="recalcBtn" onclick="recalculateAllDirect()" disabled>🔄 Recalculate Totals</button>
+    </div>
+
+    <!-- Bulk Rule Bar -->
+    <div class="options-row" style="padding-top:10px; border-top:1px solid #e2e8f0;">
+      <strong style="color:var(--primary);">Bulk Update Rule:</strong>
+      <label>Match Row Text: <input type="text" id="bulkKeyword" value="SALARY" style="width:120px;" /></label>
+      <label>New Value: <input type="number" id="bulkNewValue" value="68320" style="width:110px;" /></label>
+      <label>Target Col: <select id="bulkTargetCol"><option value="auto">First Amount Col</option></select></label>
+      <label><input type="checkbox" id="bulkCascade" checked /> Cascade delta to rows below</label>
+      <button class="btn btn-warn" id="bulkApplyBtn" onclick="applyBulkRule()" disabled>⚡ Apply Bulk Rule</button>
+    </div>
   </div>
 
   <div class="alert" id="alertBox"></div>
+  <div class="sheet-tabs" id="sheetTabs"></div>
 
-  <div class="pager-bar" id="pagerBar">
+  <!-- Pagination -->
+  <div class="card pager-bar" id="pagerBar">
     <span id="pagerInfo">Rows 1–100</span>
     <div style="display:flex; gap:6px; align-items:center;">
       <button class="btn" id="prevPageBtn" onclick="changeViewPage(-1)">◀ Prev</button>
@@ -81,16 +276,21 @@
     </div>
   </div>
 
+  <!-- Editable Grid -->
   <div class="grid-wrapper" id="gridWrapper">
-    <div class="empty-state"><h3>Upload an Excel or PDF file to begin</h3></div>
+    <div class="empty-state">
+      <h3>Upload an Excel (.xlsx/.xls) or PDF (.pdf) file to begin</h3>
+      <p>Yellow = Manually Edited &nbsp;|&nbsp; Green = Auto-Calculated / Cascaded &nbsp;|&nbsp; Blue = Total Row</p>
+    </div>
   </div>
 </div>
 
+<!-- Confirmation Modal -->
 <div class="modal-backdrop" id="targetModal">
   <div class="modal-box">
     <div class="modal-head">
-      <h3 id="modalTitle" style="margin:0 0 4px;">Which cells should change?</h3>
-      <p id="modalSubtitle" style="margin:0;font-size:12px;color:#64748b;"></p>
+      <h3 id="modalTitle">Which cells should change?</h3>
+      <p id="modalSubtitle"></p>
     </div>
     <div class="modal-body" id="modalBody"></div>
     <div class="modal-foot">
@@ -104,9 +304,17 @@
 <script>
   pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
 
-  let fileType = null, originalFileName = '', workbook = null, currentSheetName = '';
-  let gridData = [], maxColCount = 1, pdfOriginalBytes = null, pdfPassword = '';
-  let pendingEdit = null, viewPage = 0, lastBlobUrl = null;
+  let fileType = null;
+  let originalFileName = '';
+  let workbook = null;
+  let currentSheetName = '';
+  let gridData = [];
+  let maxColCount = 1;
+  let pdfOriginalBytes = null;
+  let pendingEdit = null;
+  let viewPage = 0;
+  let lastBlobUrl = null;
+
   const ROWS_PER_PAGE = 100;
   const TOTAL_KEYWORDS = ['total', 'grand total', 'sub total', 'subtotal', 'net', 'sum', 'balance', 'closing'];
   const yieldToMain = () => new Promise(r => setTimeout(r, 0));
@@ -119,10 +327,18 @@
   }
   function hideAlert() { document.getElementById('alertBox').style.display = 'none'; }
 
+  function setControlsEnabled(enabled) {
+    document.getElementById('exportBtn').disabled = !enabled;
+    document.getElementById('csvBtn').disabled = !enabled;
+    document.getElementById('recalcBtn').disabled = !enabled;
+    document.getElementById('bulkApplyBtn').disabled = !enabled;
+  }
+
   function triggerBlobDownload(blob, filename) {
     if (lastBlobUrl) URL.revokeObjectURL(lastBlobUrl);
     const url = URL.createObjectURL(blob);
     lastBlobUrl = url;
+
     const linkEl = document.getElementById('manualDownloadLink');
     linkEl.href = url;
     linkEl.download = filename;
@@ -141,79 +357,127 @@
     const file = e.target.files?.[0];
     if (!file) return;
     originalFileName = file.name || 'document.pdf';
-    pdfPassword = '';
     hideAlert();
     const lower = originalFileName.toLowerCase();
     try {
-      if (lower.endsWith('.xlsx') || lower.endsWith('.xls')) { fileType = 'excel'; await loadExcel(file); }
-      else { fileType = 'pdf'; await loadPDF(file); }
+      if (lower.endsWith('.xlsx') || lower.endsWith('.xls')) {
+        fileType = 'excel';
+        await loadExcel(file);
+      } else {
+        fileType = 'pdf';
+        await loadPDF(file);
+      }
     } catch (err) {
       document.getElementById('fileStatus').textContent = 'Error loading file';
       showAlert('Error loading file: ' + (err?.message || err));
-    } finally { e.target.value = ''; }
+    } finally {
+      e.target.value = '';
+    }
   });
 
   function loadSampleSheet() {
     fileType = 'sample';
-    originalFileName = 'sample_report.xlsx';
+    originalFileName = 'sample_salary_statement.xlsx';
     hideAlert();
     const rows = [
-      ['Item', 'Qty', 'Rate', 'Amount'],
-      ['Notebook', 10, 50, 500],
-      ['Pen', 20, 15, 300],
-      ['Marker', 5, 40, 200],
-      ['Total', 35, 105, 1000]
+      ['Date', 'Description', 'Credit / Salary', 'Debit', 'Balance'],
+      ['01/10/2026', 'SALARY CREDIT', 65000, 0, 65000],
+      ['05/10/2026', 'RENT', 0, 10000, 55000],
+      ['01/11/2026', 'SALARY CREDIT', 65000, 0, 120000],
+      ['10/11/2026', 'BILLS', 0, 5000, 115000],
+      ['', 'Total', 130000, 15000, 115000]
     ];
-    gridData = rows.map(r => r.map(v => ({ value: v, raw: String(v), formula: null, isNum: typeof v === 'number', edited: false, autoCalc: false, pdfMeta: null })));
-    maxColCount = 4; viewPage = 0;
-    document.getElementById('fileStatus').textContent = 'Sample Sheet loaded';
-    document.getElementById('exportBtn').disabled = false;
-    document.getElementById('recalcBtn').disabled = false;
-    populateTotalRowSelect(); renderGrid();
+    gridData = rows.map(r => r.map(v => ({
+      value: v, raw: String(v), formula: null, isNum: typeof v === 'number', edited: false, autoCalc: false, pdfMeta: null
+    })));
+    maxColCount = 5;
+    viewPage = 0;
+    document.getElementById('sheetTabs').innerHTML = '';
+    document.getElementById('fileStatus').textContent = 'Sample Statement loaded';
+    setControlsEnabled(true);
+    populateDropdowns();
+    renderGrid();
   }
 
   async function loadExcel(file) {
+    document.getElementById('fileStatus').textContent = `Loading Excel: ${file.name}...`;
     const buf = await file.arrayBuffer();
     workbook = XLSX.read(buf, { type: 'array', cellStyles: true, cellFormula: true });
-    currentSheetName = workbook.SheetNames[0];
-    const sheet = workbook.Sheets[currentSheetName];
+    renderSheetTabs();
+    await selectSheet(workbook.SheetNames[0]);
+    document.getElementById('fileStatus').textContent = `Excel: ${file.name}`;
+    setControlsEnabled(true);
+  }
+
+  function renderSheetTabs() {
+    const el = document.getElementById('sheetTabs');
+    el.innerHTML = '';
+    if (fileType !== 'excel' || !workbook) return;
+    workbook.SheetNames.forEach(name => {
+      const btn = document.createElement('button');
+      btn.className = 'tab-btn' + (name === currentSheetName ? ' active' : '');
+      btn.textContent = name;
+      btn.onclick = () => selectSheet(name);
+      el.appendChild(btn);
+    });
+  }
+
+  async function selectSheet(sheetName) {
+    currentSheetName = sheetName;
+    renderSheetTabs();
+    const sheet = workbook.Sheets[sheetName];
     const range = XLSX.utils.decode_range(sheet['!ref'] || 'A1:A1');
-    gridData = []; maxColCount = Math.max(1, range.e.c - range.s.c + 1);
+    gridData = [];
+    maxColCount = Math.max(1, range.e.c - range.s.c + 1);
     for (let r = range.s.r; r <= range.e.r; r++) {
+      if ((r - range.s.r) % 200 === 0) await yieldToMain();
       const row = [];
       for (let c = range.s.c; c <= range.e.c; c++) {
         const addr = XLSX.utils.encode_cell({ r, c });
-        const cell = sheet[addr]; const v = cell?.v ?? '';
+        const cell = sheet[addr];
+        const v = cell?.v ?? '';
         row.push({ value: v, raw: String(v), formula: cell?.f || null, isNum: typeof v === 'number', edited: false, autoCalc: false, addr });
       }
       gridData.push(row);
     }
     viewPage = 0;
-    document.getElementById('fileStatus').textContent = `Excel: ${file.name}`;
-    document.getElementById('exportBtn').disabled = false;
-    document.getElementById('recalcBtn').disabled = false;
-    populateTotalRowSelect(); renderGrid();
+    await populateDropdowns();
+    renderGrid();
   }
 
   async function loadPDF(file) {
     const statusEl = document.getElementById('fileStatus');
     statusEl.textContent = `Reading PDF: ${file.name}...`;
     pdfOriginalBytes = await file.arrayBuffer();
-    let pdf = null, password = '';
-    for (let attempt = 0; attempt < 3; attempt++) {
+
+    let pdf = null;
+    let password = document.getElementById('pdfPasswordInput').value || '';
+    for (let attempt = 0; attempt < 4; attempt++) {
       try {
-        pdf = await pdfjsLib.getDocument({ data: pdfOriginalBytes.slice(0), password, disableAutoFetch: true, disableStream: true }).promise;
-        pdfPassword = password; break;
+        pdf = await pdfjsLib.getDocument({
+          data: pdfOriginalBytes.slice(0),
+          password,
+          disableAutoFetch: true,
+          disableStream: true
+        }).promise;
+        break;
       } catch (err) {
         if (err?.name === 'PasswordException') {
-          const entered = prompt('This PDF is password protected. Enter PDF password:');
+          const entered = prompt(attempt === 0 ? 'This PDF is password protected. Enter password:' : 'Incorrect password. Try again:');
           if (entered === null) throw new Error('Password entry cancelled.');
           password = entered;
-        } else throw err;
+          document.getElementById('pdfPasswordInput').value = entered;
+        } else {
+          throw err;
+        }
       }
     }
     if (!pdf) throw new Error('Unable to unlock PDF.');
-    gridData = []; maxColCount = 1;
+
+    document.getElementById('sheetTabs').innerHTML = '';
+    gridData = [];
+    maxColCount = 1;
+
     for (let p = 1; p <= pdf.numPages; p++) {
       statusEl.textContent = `Loading PDF: Page ${p} / ${pdf.numPages}...`;
       await yieldToMain();
@@ -221,8 +485,13 @@
       const viewport = page.getViewport({ scale: 1.0 });
       const tc = await page.getTextContent();
       const rowsMap = [];
-      for (const item of (tc.items || [])) {
-        const str = (item?.str || '').trim(); if (!str) continue;
+      const items = tc.items || [];
+
+      for (let i = 0; i < items.length; i++) {
+        if (i > 0 && i % 200 === 0) await yieldToMain();
+        const item = items[i];
+        const str = (item?.str || '').trim();
+        if (!str) continue;
         const x = item.transform[4], y = item.transform[5], width = item.width || 20, height = item.height || 10;
         let row = rowsMap.find(r => Math.abs(r.y - y) <= 5);
         if (!row) { row = { y, items: [] }; rowsMap.push(row); }
@@ -238,50 +507,82 @@
         }));
       }
     }
+
     viewPage = 0;
     statusEl.textContent = `PDF: ${file.name} (${pdf.numPages} pages, ${gridData.length} rows)`;
-    document.getElementById('exportBtn').disabled = false;
-    document.getElementById('recalcBtn').disabled = false;
-    populateTotalRowSelect(); renderGrid();
+    setControlsEnabled(true);
+    await populateDropdowns();
+    renderGrid();
   }
 
-  function populateTotalRowSelect() {
-    const sel = document.getElementById('totalRowSelect');
-    sel.innerHTML = '<option value="auto">Auto Detect</option>';
-    gridData.forEach((row, idx) => {
-      if (isTotalRow(row, idx) || idx === gridData.length - 1) {
-        const opt = document.createElement('option'); opt.value = String(idx); opt.textContent = `Row ${idx + 1}`; sel.appendChild(opt);
+  async function populateDropdowns() {
+    const totalSel = document.getElementById('totalRowSelect');
+    totalSel.innerHTML = '<option value="auto">Auto Detect</option>';
+    for (let idx = 0; idx < gridData.length; idx++) {
+      if (idx > 0 && idx % 400 === 0) await yieldToMain();
+      if (isTotalRow(gridData[idx], idx) || idx === gridData.length - 1) {
+        const opt = document.createElement('option');
+        opt.value = String(idx);
+        opt.textContent = `Row ${idx + 1}`;
+        totalSel.appendChild(opt);
       }
-    });
+    }
+
+    const colSel = document.getElementById('bulkTargetCol');
+    colSel.innerHTML = '<option value="auto">First Amount Col</option>';
+    for (let c = 0; c < maxColCount; c++) {
+      const opt = document.createElement('option');
+      opt.value = String(c);
+      opt.textContent = `Col ${colIndexToLetter(c)}`;
+      colSel.appendChild(opt);
+    }
   }
+
   function isTotalRow(row, rIdx = -1) {
     const selected = document.getElementById('totalRowSelect').value;
     if (selected !== 'auto' && rIdx === parseInt(selected, 10)) return true;
     return row.some(c => typeof c.value === 'string' && TOTAL_KEYWORDS.some(k => c.value.toLowerCase().includes(k)));
   }
-  function colIndexToLetter(idx) { let s = ''; idx++; while (idx > 0) { const m = (idx - 1) % 26; s = String.fromCharCode(65 + m) + s; idx = Math.floor((idx - m) / 26); } return s; }
-  function changeViewPage(d) { viewPage = Math.max(0, Math.min(Math.max(1, Math.ceil(gridData.length / ROWS_PER_PAGE)) - 1, viewPage + d)); renderGrid(); }
+
+  function colIndexToLetter(idx) {
+    let s = ''; idx++;
+    while (idx > 0) { const m = (idx - 1) % 26; s = String.fromCharCode(65 + m) + s; idx = Math.floor((idx - m) / 26); }
+    return s;
+  }
+
+  function changeViewPage(d) {
+    const totalPages = Math.max(1, Math.ceil(gridData.length / ROWS_PER_PAGE));
+    viewPage = Math.max(0, Math.min(totalPages - 1, viewPage + d));
+    renderGrid();
+  }
 
   function renderGrid() {
-    const wrapper = document.getElementById('gridWrapper'), pager = document.getElementById('pagerBar');
+    const wrapper = document.getElementById('gridWrapper');
+    const pager = document.getElementById('pagerBar');
     if (!gridData.length) { pager.style.display = 'none'; return; }
+
     const totalPages = Math.max(1, Math.ceil(gridData.length / ROWS_PER_PAGE));
-    const start = viewPage * ROWS_PER_PAGE, end = Math.min(gridData.length, start + ROWS_PER_PAGE);
+    const start = viewPage * ROWS_PER_PAGE;
+    const end = Math.min(gridData.length, start + ROWS_PER_PAGE);
+
     pager.style.display = 'flex';
     document.getElementById('pagerInfo').textContent = `Rows ${start + 1}–${end} of ${gridData.length}`;
     document.getElementById('pageIndicator').textContent = `Page ${viewPage + 1} / ${totalPages}`;
     document.getElementById('prevPageBtn').disabled = viewPage === 0;
     document.getElementById('nextPageBtn').disabled = viewPage >= totalPages - 1;
+
     let html = '<table><thead><tr><th>#</th>';
     for (let c = 0; c < maxColCount; c++) html += `<th>${colIndexToLetter(c)}</th>`;
     html += '</tr></thead><tbody>';
+
     for (let r = start; r < end; r++) {
       const row = gridData[r];
       html += `<tr class="${isTotalRow(row, r) ? 'total-row' : ''}"><td class="row-num">${r + 1}</td>`;
       for (let c = 0; c < maxColCount; c++) {
         const cell = row[c] || { value: '', isNum: false, edited: false, autoCalc: false };
         const cls = [cell.isNum ? 'num-cell' : '', cell.autoCalc ? 'auto-calc-cell' : (cell.edited ? 'edited-cell' : '')].join(' ');
-        html += `<td class="${cls}" contenteditable="true" data-r="${r}" data-c="${c}">${escapeHtml(String(cell.value ?? ''))}</td>`;
+        const displayVal = cell.isNum && typeof cell.value === 'number' ? formatNumber(cell.value, cell.raw) : (cell.value ?? '');
+        html += `<td class="${cls}" contenteditable="true" data-r="${r}" data-c="${c}">${escapeHtml(String(displayVal))}</td>`;
       }
       html += '</tr>';
     }
@@ -290,20 +591,100 @@
     wrapper.querySelectorAll('td[contenteditable="true"]').forEach(td => td.addEventListener('blur', handleCellEdit));
   }
 
+  // ==================== BULK RULE (e.g. Every SALARY = 68320 + Cascade) ====================
+  function applyBulkRule() {
+    const keyword = document.getElementById('bulkKeyword').value.trim().toLowerCase();
+    const newVal = parseFloat(document.getElementById('bulkNewValue').value);
+    const colSetting = document.getElementById('bulkTargetCol').value;
+    const doCascade = document.getElementById('bulkCascade').checked;
+
+    if (!keyword || isNaN(newVal)) {
+      showAlert('Enter a valid match text (e.g. SALARY) and numeric new value.');
+      return;
+    }
+
+    let matchedRows = 0;
+    let cascadedCells = 0;
+
+    for (let r = 0; r < gridData.length; r++) {
+      const row = gridData[r];
+      const matches = row.some(c => typeof c.value === 'string' && c.value.toLowerCase().includes(keyword));
+      if (!matches) continue;
+
+      let targetCol = -1;
+      if (colSetting !== 'auto') {
+        targetCol = parseInt(colSetting, 10);
+      } else {
+        targetCol = row.findIndex(c => c && c.isNum && Number(c.value) > 0);
+      }
+      if (targetCol < 0 || !row[targetCol]) continue;
+
+      const oldNum = row[targetCol].isNum ? Number(row[targetCol].value) : (parseNumeric(row[targetCol].value) ?? 0);
+      const delta = newVal - oldNum;
+      if (Math.abs(delta) < 0.0001) continue;
+
+      row[targetCol].value = newVal;
+      row[targetCol].isNum = true;
+      row[targetCol].edited = true;
+      row[targetCol].autoCalc = false;
+      matchedRows++;
+
+      if (doCascade) {
+        // Update rightmost numeric column (commonly Balance) on this row and subsequent rows
+        const balCol = findLastNumericCol(row);
+        if (balCol > targetCol && row[balCol]?.isNum) {
+          row[balCol].value = Number((Number(row[balCol].value) + delta).toFixed(2));
+          row[balCol].edited = true;
+          row[balCol].autoCalc = true;
+          cascadedCells++;
+        }
+        for (let nr = r + 1; nr < gridData.length; nr++) {
+          const nextRow = gridData[nr];
+          if (balCol > targetCol && nextRow[balCol]?.isNum) {
+            nextRow[balCol].value = Number((Number(nextRow[balCol].value) + delta).toFixed(2));
+            nextRow[balCol].edited = true;
+            nextRow[balCol].autoCalc = true;
+            cascadedCells++;
+          }
+        }
+      }
+    }
+
+    recalculateAllDirect(true);
+    showAlert(`Bulk rule applied: updated ${matchedRows} "${keyword.toUpperCase()}" row(s) to ${newVal} and cascaded ${cascadedCells} following cell(s).`, true);
+    renderGrid();
+  }
+
+  function findLastNumericCol(row) {
+    for (let c = row.length - 1; c >= 0; c--) {
+      if (row[c] && row[c].isNum) return c;
+    }
+    return -1;
+  }
+
+  // ==================== SINGLE CELL EDIT + PROMPT ====================
   function handleCellEdit(e) {
     const td = e.target, r = +td.dataset.r, c = +td.dataset.c, text = td.textContent.trim();
     if (!gridData[r][c]) gridData[r][c] = { value: '', raw: '', formula: null, isNum: false, edited: false, autoCalc: false, pdfMeta: null };
     const cell = gridData[r][c];
     const oldNum = cell.isNum ? Number(cell.value) : parseNumeric(cell.value);
     const newNum = parseNumeric(text);
-    if (newNum === null) { cell.value = text; cell.isNum = false; cell.edited = true; renderGrid(); return; }
+
+    if (newNum === null) {
+      cell.value = text; cell.isNum = false; cell.edited = true; cell.autoCalc = false; renderGrid(); return;
+    }
     const baseOld = oldNum ?? 0;
     if (newNum === baseOld && cell.isNum) return;
-    const delta = newNum - baseOld, candidates = [];
+
+    const delta = newNum - baseOld;
+    const candidates = [];
+
     for (let i = r + 1; i < gridData.length && candidates.length < 20; i++) {
       if (isTotalRow(gridData[i], i)) break;
       const t = gridData[i][c];
-      if (t?.isNum && !t.formula) candidates.push({ r: i, c, newVal: Number((t.value + delta).toFixed(4)), checked: false, label: `Row ${i + 1}, Col ${colIndexToLetter(c)}: ${t.value} → ${Number((t.value + delta).toFixed(4))}` });
+      if (t?.isNum && !t.formula) {
+        candidates.push({ r: i, c, newVal: Number((Number(t.value) + delta).toFixed(4)), checked: false, label: `Row ${i + 1}, Col ${colIndexToLetter(c)}: ${t.value} → ${Number((Number(t.value) + delta).toFixed(4))}` });
+      }
     }
     gridData.forEach((row, idx) => {
       if (idx !== r && isTotalRow(row, idx) && row[c] && !row[c].formula) {
@@ -311,14 +692,18 @@
         candidates.push({ r: idx, c, newVal: Number((cur + delta).toFixed(4)), checked: true, label: `Row ${idx + 1} (Total), Col ${colIndexToLetter(c)}: ${cur} → ${Number((cur + delta).toFixed(4))}` });
       }
     });
+
     if (document.getElementById('askBeforeApply').checked && candidates.length) {
       pendingEdit = { r, c, newNum, delta, candidates };
       document.getElementById('modalTitle').textContent = `Cell ${colIndexToLetter(c)}${r + 1}: ${cell.value} → ${newNum}`;
-      document.getElementById('modalSubtitle').textContent = 'Select which cells should also update:';
+      document.getElementById('modalSubtitle').textContent = 'Select which dependent cells/totals should also update:';
       document.getElementById('modalBody').innerHTML = candidates.map((it, idx) => `<label class="target-item"><input type="checkbox" data-idx="${idx}" ${it.checked ? 'checked' : ''}/><span>${escapeHtml(it.label)}</span></label>`).join('');
       document.getElementById('targetModal').classList.add('open');
-    } else applyEdit(r, c, newNum, candidates.filter(x => x.checked));
+    } else {
+      applyEdit(r, c, newNum, candidates.filter(x => x.checked));
+    }
   }
+
   function closeModal() { document.getElementById('targetModal').classList.remove('open'); }
   function cancelPendingEdit() { closeModal(); pendingEdit = null; renderGrid(); }
   function applyOnlyEditedCell() { if (!pendingEdit) return; const { r, c, newNum } = pendingEdit; closeModal(); pendingEdit = null; applyEdit(r, c, newNum, []); }
@@ -334,21 +719,30 @@
     showAlert(`Updated ${colIndexToLetter(c)}${r + 1} = ${newNum} and ${selected.length} dependent cell(s).`, true);
     renderGrid();
   }
-  function recalculateAllDirect() {
+
+  function recalculateAllDirect(silent = false) {
     let count = 0, prev = -1;
     gridData.forEach((row, tIdx) => {
       if (!isTotalRow(row, tIdx)) return;
       for (let c = 0; c < row.length; c++) {
         if (!row[c]?.isNum || row[c].formula) continue;
         let sum = 0, has = false;
-        for (let r = prev + 1; r < tIdx; r++) if (gridData[r][c]?.isNum && !isTotalRow(gridData[r], r)) { sum += Number(gridData[r][c].value); has = true; }
-        if (has && Math.abs(sum - row[c].value) > 0.0001) { row[c].value = Number(sum.toFixed(4)); row[c].edited = true; row[c].autoCalc = true; count++; }
+        for (let r = prev + 1; r < tIdx; r++) {
+          if (gridData[r][c]?.isNum && !isTotalRow(gridData[r], r)) { sum += Number(gridData[r][c].value); has = true; }
+        }
+        if (has && Math.abs(sum - row[c].value) > 0.0001) {
+          row[c].value = Number(sum.toFixed(4));
+          row[c].edited = true;
+          row[c].autoCalc = true;
+          count++;
+        }
       }
       prev = tIdx;
     });
-    showAlert(`Recalculated ${count} total cell(s).`, true); renderGrid();
+    if (!silent) { showAlert(`Recalculated ${count} total cell(s).`, true); renderGrid(); }
   }
 
+  // ==================== EXPORTS ====================
   async function exportFile() {
     try {
       if (fileType === 'excel' || fileType === 'sample') {
@@ -382,28 +776,28 @@
             const m = cell.pdfMeta, page = pages[m.pageIndex];
             if (!page) return;
             const fs = Math.max(7, Math.min(14, m.height * 0.85));
-            page.drawRectangle({ x: m.x - 1.5, y: m.y - 1.5, width: Math.max(m.width + 6, 36), height: fs + 3, color: rgb(1, 1, 1) });
-            page.drawText(String(cell.value), { x: m.x, y: m.y, size: fs, font, color: rgb(0, 0, 0) });
+            const txt = cell.isNum ? formatNumber(cell.value, cell.raw) : String(cell.value);
+            page.drawRectangle({ x: m.x - 1.5, y: m.y - 1.5, width: Math.max(m.width + 6, txt.length * fs * 0.58 + 4), height: fs + 3, color: rgb(1, 1, 1) });
+            page.drawText(txt, { x: m.x, y: m.y, size: fs, font, color: rgb(0, 0, 0) });
           }));
           const bytes = await pdfDoc.save({ useObjectStreams: false });
           triggerBlobDownload(new Blob([bytes], { type: 'application/pdf' }), outName);
           showAlert(`Downloaded ${outName} (original layout preserved).`, true);
         } catch (pdfErr) {
-          // Fallback for encrypted/locked PDFs: export updated rows as PDF report
           const { jsPDF } = window.jspdf;
           const doc = new jsPDF({ orientation: 'portrait', unit: 'pt', format: 'a4' });
-          doc.setFontSize(11);
-          doc.text(`Updated Rows Export: ${originalFileName}`, 36, 40);
-          let y = 65;
-          for (let i = 0; i < Math.min(gridData.length, 300); i++) {
-            const line = gridData[i].map(c => String(c.value ?? '')).filter(Boolean).join(' | ').slice(0, 110);
+          doc.setFontSize(10);
+          doc.text(`Updated Rows Export: ${originalFileName}`, 32, 36);
+          let y = 58;
+          for (let i = 0; i < gridData.length; i++) {
+            const line = gridData[i].map(c => String(c?.value ?? '')).filter(Boolean).join(' | ').slice(0, 115);
             if (!line) continue;
-            doc.text(`${i + 1}. ${line}`, 36, y);
-            y += 14;
-            if (y > 790) { doc.addPage(); y = 40; }
+            doc.text(`${i + 1}. ${line}`, 32, y);
+            y += 13;
+            if (y > 800) { doc.addPage(); y = 36; }
           }
           triggerBlobDownload(doc.output('blob'), outName);
-          showAlert(`Source PDF was locked/encrypted; downloaded updated rows PDF (${outName}). Use "Save File Link" if mobile blocks auto-save.`, true);
+          showAlert(`Source PDF was encrypted/locked; exported updated rows PDF (${outName}). Tap "Save File Link" if auto-download is blocked.`, true);
         }
       }
     } catch (err) {
@@ -411,7 +805,27 @@
     }
   }
 
-  function parseNumeric(v) { if (typeof v === 'number') return v; const s = String(v ?? '').replace(/[,₹$%\s]/g, ''); return s !== '' && !isNaN(Number(s)) ? Number(s) : null; }
+  function exportCSV() {
+    if (!gridData.length) return;
+    const csv = gridData.map(row => row.map(c => `"${String(c?.value ?? '').replace(/"/g, '""')}"`).join(',')).join('\n');
+    const outName = (originalFileName || 'updated').replace(/\.(pdf|xlsx|xls)$/i, '') + '_updated.csv';
+    triggerBlobDownload(new Blob([csv], { type: 'text/csv;charset=utf-8;' }), outName);
+    showAlert(`Downloaded ${outName}`, true);
+  }
+
+  function parseNumeric(v) {
+    if (typeof v === 'number') return v;
+    const s = String(v ?? '').replace(/[,₹$%\s]/g, '');
+    return s !== '' && !isNaN(Number(s)) ? Number(s) : null;
+  }
+  function formatNumber(num, rawTemplate) {
+    const rawStr = String(rawTemplate || '');
+    const hasComma = rawStr.includes(',');
+    const decMatch = rawStr.match(/\.(\d+)/);
+    const decimals = decMatch ? decMatch[1].length : (Number.isInteger(num) ? 0 : 2);
+    if (hasComma) return Number(num).toLocaleString('en-IN', { minimumFractionDigits: decimals, maximumFractionDigits: decimals });
+    return decimals > 0 ? Number(num).toFixed(decimals) : String(Math.round(num * 100) / 100);
+  }
   function escapeHtml(s) { return s.replace(/[&<>"']/g, m => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' }[m])); }
 </script>
 </body>
