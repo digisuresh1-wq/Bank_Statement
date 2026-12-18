@@ -7,55 +7,44 @@
   <script src="https://cdn.jsdelivr.net/npm/xlsx-js-style@1.2.0/dist/xlsx.bundle.js"></script>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
   <script src="https://unpkg.com/pdf-lib@1.17.1/dist/pdf-lib.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
   <style>
-    :root {
-      --primary: #1e40af;
-      --bg: #f8fafc;
-      --card: #ffffff;
-      --border: #cbd5e1;
-      --text: #0f172a;
-      --muted: #64748b;
-      --total-bg: #eff6ff;
-      --edited-bg: #fef9c3;
-      --calc-bg: #dcfce7;
-    }
-    * { box-sizing: border-box; font-family: 'Segoe UI', system-ui, sans-serif; }
-    body { margin: 0; background: var(--bg); color: var(--text); padding: 12px; }
-    .container { max-width: 1340px; margin: 0 auto; }
-    .header, .options-bar, .grid-wrapper, .pager-bar {
-      background: var(--card); border: 1px solid var(--border); border-radius: 12px;
-    }
-    .header { padding: 16px 20px; display: flex; flex-wrap: wrap; justify-content: space-between; gap: 12px; margin-bottom: 12px; }
-    .header h1 { margin: 0 0 4px; font-size: 19px; color: var(--primary); }
-    .header p { margin: 0; font-size: 13px; color: var(--muted); }
-    .controls { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
-    .btn { padding: 9px 14px; border-radius: 8px; border: 1px solid var(--border); background: #fff; color: var(--text); font-weight: 600; font-size: 13px; cursor: pointer; }
-    .btn-primary { background: var(--primary); color: #fff; border-color: var(--primary); }
-    .btn-success { background: #15803d; color: #fff; border-color: #15803d; }
-    .btn:disabled { opacity: 0.5; cursor: not-allowed; }
-    .options-bar { padding: 12px 16px; margin-bottom: 12px; display: flex; flex-wrap: wrap; gap: 12px; align-items: center; font-size: 13px; }
-    .status-badge { padding: 4px 10px; border-radius: 999px; font-size: 12px; font-weight: 600; background: #e2e8f0; color: #334155; }
-    .alert { display: none; padding: 10px 14px; border-radius: 8px; margin-bottom: 12px; font-size: 13px; background: #fef2f2; border: 1px solid #fecaca; color: #991b1b; }
-    .alert.ok { background: #f0fdf4; border-color: #bbf7d0; color: #166534; }
-    .pager-bar { display: none; justify-content: space-between; align-items: center; padding: 8px 12px; margin-bottom: 10px; font-size: 13px; }
-    .grid-wrapper { overflow: auto; max-height: 62vh; }
-    table { border-collapse: collapse; width: 100%; font-size: 13px; }
-    th, td { border: 1px solid #e2e8f0; padding: 7px 9px; min-width: 80px; white-space: nowrap; }
-    th { background: #f1f5f9; position: sticky; top: 0; z-index: 2; }
-    td.row-num { background: #f8fafc; color: #64748b; font-weight: 600; text-align: center; position: sticky; left: 0; }
-    tr.total-row td { background: var(--total-bg); font-weight: 700; color: #1e3a8a; }
-    td.edited-cell { background: var(--edited-bg) !important; }
-    td.auto-calc-cell { background: var(--calc-bg) !important; font-weight: 700; }
-    td.num-cell { text-align: right; }
-    .empty-state { padding: 45px 20px; text-align: center; color: var(--muted); }
-    .modal-backdrop { position: fixed; inset: 0; background: rgba(15,23,42,.55); display: none; align-items: center; justify-content: center; z-index: 999; padding: 16px; }
-    .modal-backdrop.open { display: flex; }
-    .modal-box { background: #fff; border-radius: 12px; border: 1px solid var(--border); max-width: 540px; width: 100%; max-height: 85vh; display: flex; flex-direction: column; overflow: hidden; }
-    .modal-head, .modal-foot { padding: 12px 16px; background: #f8fafc; border-color: var(--border); }
-    .modal-head { border-bottom: 1px solid var(--border); }
-    .modal-foot { border-top: 1px solid var(--border); display: flex; justify-content: flex-end; gap: 8px; }
-    .modal-body { padding: 14px 16px; overflow-y: auto; font-size: 13px; }
-    .target-item { display: flex; gap: 10px; padding: 8px 10px; border: 1px solid #e2e8f0; border-radius: 8px; margin-bottom: 8px; }
+    :root { --primary:#1e40af; --bg:#f8fafc; --card:#fff; --border:#cbd5e1; --text:#0f172a; --muted:#64748b; --total-bg:#eff6ff; --edited-bg:#fef9c3; --calc-bg:#dcfce7; }
+    * { box-sizing:border-box; font-family:'Segoe UI',system-ui,sans-serif; }
+    body { margin:0; background:var(--bg); color:var(--text); padding:12px; }
+    .container { max-width:1340px; margin:0 auto; }
+    .header,.options-bar,.grid-wrapper,.pager-bar { background:var(--card); border:1px solid var(--border); border-radius:12px; }
+    .header { padding:16px 20px; display:flex; flex-wrap:wrap; justify-content:space-between; gap:12px; margin-bottom:12px; }
+    .header h1 { margin:0 0 4px; font-size:19px; color:var(--primary); }
+    .header p { margin:0; font-size:13px; color:var(--muted); }
+    .controls { display:flex; flex-wrap:wrap; gap:8px; align-items:center; }
+    .btn { padding:9px 14px; border-radius:8px; border:1px solid var(--border); background:#fff; color:var(--text); font-weight:600; font-size:13px; cursor:pointer; text-decoration:none; display:inline-flex; align-items:center; gap:6px; }
+    .btn-primary { background:var(--primary); color:#fff; border-color:var(--primary); }
+    .btn-success { background:#15803d; color:#fff; border-color:#15803d; }
+    .btn:disabled { opacity:.5; cursor:not-allowed; }
+    .options-bar { padding:12px 16px; margin-bottom:12px; display:flex; flex-wrap:wrap; gap:12px; align-items:center; font-size:13px; }
+    .status-badge { padding:4px 10px; border-radius:999px; font-size:12px; font-weight:600; background:#e2e8f0; color:#334155; }
+    .alert { display:none; padding:10px 14px; border-radius:8px; margin-bottom:12px; font-size:13px; background:#fef2f2; border:1px solid #fecaca; color:#991b1b; }
+    .alert.ok { background:#f0fdf4; border-color:#bbf7d0; color:#166534; }
+    .pager-bar { display:none; justify-content:space-between; align-items:center; padding:8px 12px; margin-bottom:10px; font-size:13px; }
+    .grid-wrapper { overflow:auto; max-height:62vh; }
+    table { border-collapse:collapse; width:100%; font-size:13px; }
+    th,td { border:1px solid #e2e8f0; padding:7px 9px; min-width:80px; white-space:nowrap; }
+    th { background:#f1f5f9; position:sticky; top:0; z-index:2; }
+    td.row-num { background:#f8fafc; color:#64748b; font-weight:600; text-align:center; position:sticky; left:0; }
+    tr.total-row td { background:var(--total-bg); font-weight:700; color:#1e3a8a; }
+    td.edited-cell { background:var(--edited-bg) !important; }
+    td.auto-calc-cell { background:var(--calc-bg) !important; font-weight:700; }
+    td.num-cell { text-align:right; }
+    .empty-state { padding:45px 20px; text-align:center; color:var(--muted); }
+    .modal-backdrop { position:fixed; inset:0; background:rgba(15,23,42,.55); display:none; align-items:center; justify-content:center; z-index:999; padding:16px; }
+    .modal-backdrop.open { display:flex; }
+    .modal-box { background:#fff; border-radius:12px; border:1px solid var(--border); max-width:540px; width:100%; max-height:85vh; display:flex; flex-direction:column; overflow:hidden; }
+    .modal-head,.modal-foot { padding:12px 16px; background:#f8fafc; border-color:var(--border); }
+    .modal-head { border-bottom:1px solid var(--border); }
+    .modal-foot { border-top:1px solid var(--border); display:flex; justify-content:flex-end; gap:8px; }
+    .modal-body { padding:14px 16px; overflow-y:auto; font-size:13px; }
+    .target-item { display:flex; gap:10px; padding:8px 10px; border:1px solid #e2e8f0; border-radius:8px; margin-bottom:8px; }
   </style>
 </head>
 <body>
@@ -63,13 +52,14 @@
   <div class="header">
     <div>
       <h1>Excel & PDF Live Editor</h1>
-      <p>Supports password-protected PDFs, cascade target prompts, and original layout export.</p>
+      <p>Supports password-protected PDFs, cascade target prompts, and reliable mobile/desktop export.</p>
     </div>
     <div class="controls">
       <input type="file" id="fileInput" accept=".xlsx,.xls,.pdf,application/pdf,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" hidden />
       <button class="btn btn-primary" onclick="document.getElementById('fileInput').click()">📂 Upload Excel / PDF</button>
       <button class="btn" onclick="loadSampleSheet()">✨ Load Sample Sheet</button>
       <button class="btn btn-success" id="exportBtn" onclick="exportFile()" disabled>⬇️ Download As-Is File</button>
+      <a class="btn" id="manualDownloadLink" style="display:none;" target="_blank" rel="noopener">📎 Save File Link</a>
     </div>
   </div>
 
@@ -116,7 +106,7 @@
 
   let fileType = null, originalFileName = '', workbook = null, currentSheetName = '';
   let gridData = [], maxColCount = 1, pdfOriginalBytes = null, pdfPassword = '';
-  let pendingEdit = null, viewPage = 0;
+  let pendingEdit = null, viewPage = 0, lastBlobUrl = null;
   const ROWS_PER_PAGE = 100;
   const TOTAL_KEYWORDS = ['total', 'grand total', 'sub total', 'subtotal', 'net', 'sum', 'balance', 'closing'];
   const yieldToMain = () => new Promise(r => setTimeout(r, 0));
@@ -129,6 +119,24 @@
   }
   function hideAlert() { document.getElementById('alertBox').style.display = 'none'; }
 
+  function triggerBlobDownload(blob, filename) {
+    if (lastBlobUrl) URL.revokeObjectURL(lastBlobUrl);
+    const url = URL.createObjectURL(blob);
+    lastBlobUrl = url;
+    const linkEl = document.getElementById('manualDownloadLink');
+    linkEl.href = url;
+    linkEl.download = filename;
+    linkEl.textContent = `📎 Save ${filename}`;
+    linkEl.style.display = 'inline-flex';
+
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = filename;
+    document.body.appendChild(a);
+    a.click();
+    setTimeout(() => a.remove(), 1500);
+  }
+
   document.getElementById('fileInput').addEventListener('change', async (e) => {
     const file = e.target.files?.[0];
     if (!file) return;
@@ -136,21 +144,13 @@
     pdfPassword = '';
     hideAlert();
     const lower = originalFileName.toLowerCase();
-
     try {
-      if (lower.endsWith('.xlsx') || lower.endsWith('.xls')) {
-        fileType = 'excel';
-        await loadExcel(file);
-      } else {
-        fileType = 'pdf';
-        await loadPDF(file);
-      }
+      if (lower.endsWith('.xlsx') || lower.endsWith('.xls')) { fileType = 'excel'; await loadExcel(file); }
+      else { fileType = 'pdf'; await loadPDF(file); }
     } catch (err) {
       document.getElementById('fileStatus').textContent = 'Error loading file';
       showAlert('Error loading file: ' + (err?.message || err));
-    } finally {
-      e.target.value = '';
-    }
+    } finally { e.target.value = ''; }
   });
 
   function loadSampleSheet() {
@@ -164,16 +164,12 @@
       ['Marker', 5, 40, 200],
       ['Total', 35, 105, 1000]
     ];
-    gridData = rows.map(r => r.map(v => ({
-      value: v, raw: String(v), formula: null, isNum: typeof v === 'number', edited: false, autoCalc: false, pdfMeta: null
-    })));
-    maxColCount = 4;
-    viewPage = 0;
+    gridData = rows.map(r => r.map(v => ({ value: v, raw: String(v), formula: null, isNum: typeof v === 'number', edited: false, autoCalc: false, pdfMeta: null })));
+    maxColCount = 4; viewPage = 0;
     document.getElementById('fileStatus').textContent = 'Sample Sheet loaded';
     document.getElementById('exportBtn').disabled = false;
     document.getElementById('recalcBtn').disabled = false;
-    populateTotalRowSelect();
-    renderGrid();
+    populateTotalRowSelect(); renderGrid();
   }
 
   async function loadExcel(file) {
@@ -182,14 +178,12 @@
     currentSheetName = workbook.SheetNames[0];
     const sheet = workbook.Sheets[currentSheetName];
     const range = XLSX.utils.decode_range(sheet['!ref'] || 'A1:A1');
-    gridData = [];
-    maxColCount = Math.max(1, range.e.c - range.s.c + 1);
+    gridData = []; maxColCount = Math.max(1, range.e.c - range.s.c + 1);
     for (let r = range.s.r; r <= range.e.r; r++) {
       const row = [];
       for (let c = range.s.c; c <= range.e.c; c++) {
         const addr = XLSX.utils.encode_cell({ r, c });
-        const cell = sheet[addr];
-        const v = cell?.v ?? '';
+        const cell = sheet[addr]; const v = cell?.v ?? '';
         row.push({ value: v, raw: String(v), formula: cell?.f || null, isNum: typeof v === 'number', edited: false, autoCalc: false, addr });
       }
       gridData.push(row);
@@ -198,42 +192,28 @@
     document.getElementById('fileStatus').textContent = `Excel: ${file.name}`;
     document.getElementById('exportBtn').disabled = false;
     document.getElementById('recalcBtn').disabled = false;
-    populateTotalRowSelect();
-    renderGrid();
+    populateTotalRowSelect(); renderGrid();
   }
 
   async function loadPDF(file) {
     const statusEl = document.getElementById('fileStatus');
     statusEl.textContent = `Reading PDF: ${file.name}...`;
     pdfOriginalBytes = await file.arrayBuffer();
-
-    let pdf = null;
-    let password = '';
+    let pdf = null, password = '';
     for (let attempt = 0; attempt < 3; attempt++) {
-      const task = pdfjsLib.getDocument({
-        data: pdfOriginalBytes.slice(0),
-        password,
-        disableAutoFetch: true,
-        disableStream: true
-      });
       try {
-        pdf = await task.promise;
-        pdfPassword = password;
-        break;
+        pdf = await pdfjsLib.getDocument({ data: pdfOriginalBytes.slice(0), password, disableAutoFetch: true, disableStream: true }).promise;
+        pdfPassword = password; break;
       } catch (err) {
         if (err?.name === 'PasswordException') {
           const entered = prompt('This PDF is password protected. Enter PDF password:');
           if (entered === null) throw new Error('Password entry cancelled.');
           password = entered;
-        } else {
-          throw err;
-        }
+        } else throw err;
       }
     }
     if (!pdf) throw new Error('Unable to unlock PDF.');
-
-    gridData = [];
-    maxColCount = 1;
+    gridData = []; maxColCount = 1;
     for (let p = 1; p <= pdf.numPages; p++) {
       statusEl.textContent = `Loading PDF: Page ${p} / ${pdf.numPages}...`;
       await yieldToMain();
@@ -242,8 +222,7 @@
       const tc = await page.getTextContent();
       const rowsMap = [];
       for (const item of (tc.items || [])) {
-        const str = (item?.str || '').trim();
-        if (!str) continue;
+        const str = (item?.str || '').trim(); if (!str) continue;
         const x = item.transform[4], y = item.transform[5], width = item.width || 20, height = item.height || 10;
         let row = rowsMap.find(r => Math.abs(r.y - y) <= 5);
         if (!row) { row = { y, items: [] }; rowsMap.push(row); }
@@ -263,8 +242,7 @@
     statusEl.textContent = `PDF: ${file.name} (${pdf.numPages} pages, ${gridData.length} rows)`;
     document.getElementById('exportBtn').disabled = false;
     document.getElementById('recalcBtn').disabled = false;
-    populateTotalRowSelect();
-    renderGrid();
+    populateTotalRowSelect(); renderGrid();
   }
 
   function populateTotalRowSelect() {
@@ -272,35 +250,20 @@
     sel.innerHTML = '<option value="auto">Auto Detect</option>';
     gridData.forEach((row, idx) => {
       if (isTotalRow(row, idx) || idx === gridData.length - 1) {
-        const opt = document.createElement('option');
-        opt.value = String(idx);
-        opt.textContent = `Row ${idx + 1}`;
-        sel.appendChild(opt);
+        const opt = document.createElement('option'); opt.value = String(idx); opt.textContent = `Row ${idx + 1}`; sel.appendChild(opt);
       }
     });
   }
-
   function isTotalRow(row, rIdx = -1) {
     const selected = document.getElementById('totalRowSelect').value;
     if (selected !== 'auto' && rIdx === parseInt(selected, 10)) return true;
     return row.some(c => typeof c.value === 'string' && TOTAL_KEYWORDS.some(k => c.value.toLowerCase().includes(k)));
   }
-
-  function colIndexToLetter(idx) {
-    let s = ''; idx++;
-    while (idx > 0) { const m = (idx - 1) % 26; s = String.fromCharCode(65 + m) + s; idx = Math.floor((idx - m) / 26); }
-    return s;
-  }
-
-  function changeViewPage(d) {
-    const totalPages = Math.max(1, Math.ceil(gridData.length / ROWS_PER_PAGE));
-    viewPage = Math.max(0, Math.min(totalPages - 1, viewPage + d));
-    renderGrid();
-  }
+  function colIndexToLetter(idx) { let s = ''; idx++; while (idx > 0) { const m = (idx - 1) % 26; s = String.fromCharCode(65 + m) + s; idx = Math.floor((idx - m) / 26); } return s; }
+  function changeViewPage(d) { viewPage = Math.max(0, Math.min(Math.max(1, Math.ceil(gridData.length / ROWS_PER_PAGE)) - 1, viewPage + d)); renderGrid(); }
 
   function renderGrid() {
-    const wrapper = document.getElementById('gridWrapper');
-    const pager = document.getElementById('pagerBar');
+    const wrapper = document.getElementById('gridWrapper'), pager = document.getElementById('pagerBar');
     if (!gridData.length) { pager.style.display = 'none'; return; }
     const totalPages = Math.max(1, Math.ceil(gridData.length / ROWS_PER_PAGE));
     const start = viewPage * ROWS_PER_PAGE, end = Math.min(gridData.length, start + ROWS_PER_PAGE);
@@ -309,7 +272,6 @@
     document.getElementById('pageIndicator').textContent = `Page ${viewPage + 1} / ${totalPages}`;
     document.getElementById('prevPageBtn').disabled = viewPage === 0;
     document.getElementById('nextPageBtn').disabled = viewPage >= totalPages - 1;
-
     let html = '<table><thead><tr><th>#</th>';
     for (let c = 0; c < maxColCount; c++) html += `<th>${colIndexToLetter(c)}</th>`;
     html += '</tr></thead><tbody>';
@@ -337,8 +299,7 @@
     if (newNum === null) { cell.value = text; cell.isNum = false; cell.edited = true; renderGrid(); return; }
     const baseOld = oldNum ?? 0;
     if (newNum === baseOld && cell.isNum) return;
-    const delta = newNum - baseOld;
-    const candidates = [];
+    const delta = newNum - baseOld, candidates = [];
     for (let i = r + 1; i < gridData.length && candidates.length < 20; i++) {
       if (isTotalRow(gridData[i], i)) break;
       const t = gridData[i][c];
@@ -356,11 +317,8 @@
       document.getElementById('modalSubtitle').textContent = 'Select which cells should also update:';
       document.getElementById('modalBody').innerHTML = candidates.map((it, idx) => `<label class="target-item"><input type="checkbox" data-idx="${idx}" ${it.checked ? 'checked' : ''}/><span>${escapeHtml(it.label)}</span></label>`).join('');
       document.getElementById('targetModal').classList.add('open');
-    } else {
-      applyEdit(r, c, newNum, candidates.filter(x => x.checked));
-    }
+    } else applyEdit(r, c, newNum, candidates.filter(x => x.checked));
   }
-
   function closeModal() { document.getElementById('targetModal').classList.remove('open'); }
   function cancelPendingEdit() { closeModal(); pendingEdit = null; renderGrid(); }
   function applyOnlyEditedCell() { if (!pendingEdit) return; const { r, c, newNum } = pendingEdit; closeModal(); pendingEdit = null; applyEdit(r, c, newNum, []); }
@@ -376,7 +334,6 @@
     showAlert(`Updated ${colIndexToLetter(c)}${r + 1} = ${newNum} and ${selected.length} dependent cell(s).`, true);
     renderGrid();
   }
-
   function recalculateAllDirect() {
     let count = 0, prev = -1;
     gridData.forEach((row, tIdx) => {
@@ -389,46 +346,72 @@
       }
       prev = tIdx;
     });
-    showAlert(`Recalculated ${count} total cell(s).`, true);
-    renderGrid();
+    showAlert(`Recalculated ${count} total cell(s).`, true); renderGrid();
   }
 
   async function exportFile() {
-    if (fileType === 'excel') {
-      const sheet = workbook.Sheets[currentSheetName];
-      gridData.forEach((row, r) => row.forEach((cell, c) => {
-        if (!cell?.edited) return;
-        const addr = cell.addr || XLSX.utils.encode_cell({ r, c });
-        sheet[addr] = sheet[addr] || {};
-        sheet[addr].t = cell.isNum ? 'n' : 's';
-        sheet[addr].v = cell.isNum ? Number(cell.value) : String(cell.value);
-        delete sheet[addr].w;
-      }));
-      XLSX.writeFile(workbook, originalFileName.replace(/\.(xlsx|xls)$/i, '_updated.xlsx'), { cellStyles: true });
-    } else if (fileType === 'pdf') {
-      const { PDFDocument, rgb, StandardFonts } = PDFLib;
-      const pdfDoc = await PDFDocument.load(pdfOriginalBytes, { ignoreEncryption: true });
-      const font = await pdfDoc.embedFont(StandardFonts.Helvetica);
-      const pages = pdfDoc.getPages();
-      gridData.forEach(row => row.forEach(cell => {
-        if (!cell?.edited || !cell.pdfMeta) return;
-        const m = cell.pdfMeta, page = pages[m.pageIndex];
-        if (!page) return;
-        const fs = Math.max(7, Math.min(14, m.height * 0.85));
-        page.drawRectangle({ x: m.x - 1.5, y: m.y - 1.5, width: Math.max(m.width + 6, 30), height: fs + 3, color: rgb(1, 1, 1) });
-        page.drawText(String(cell.value), { x: m.x, y: m.y, size: fs, font, color: rgb(0, 0, 0) });
-      }));
-      const bytes = await pdfDoc.save({ useObjectStreams: false });
-      const url = URL.createObjectURL(new Blob([bytes], { type: 'application/pdf' }));
-      const a = document.createElement('a'); a.href = url; a.download = originalFileName.replace(/\.pdf$/i, '_updated.pdf'); a.click(); URL.revokeObjectURL(url);
+    try {
+      if (fileType === 'excel' || fileType === 'sample') {
+        const wb = workbook || XLSX.utils.book_new();
+        const sheetName = currentSheetName || 'Sheet1';
+        const sheet = wb.Sheets[sheetName] || XLSX.utils.aoa_to_sheet(gridData.map(r => r.map(c => c.value)));
+        if (!wb.Sheets[sheetName]) XLSX.utils.book_append_sheet(wb, sheet, sheetName);
+        gridData.forEach((row, r) => row.forEach((cell, c) => {
+          const addr = cell.addr || XLSX.utils.encode_cell({ r, c });
+          sheet[addr] = sheet[addr] || {};
+          sheet[addr].t = cell.isNum ? 'n' : 's';
+          sheet[addr].v = cell.isNum ? Number(cell.value) : String(cell.value ?? '');
+          delete sheet[addr].w;
+        }));
+        const out = XLSX.write(wb, { bookType: 'xlsx', type: 'array', cellStyles: true });
+        const outName = (originalFileName || 'updated').replace(/\.(xlsx|xls)$/i, '') + '_updated.xlsx';
+        triggerBlobDownload(new Blob([out], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }), outName);
+        showAlert(`Downloaded ${outName}`, true);
+        return;
+      }
+
+      if (fileType === 'pdf' && pdfOriginalBytes) {
+        const outName = (originalFileName || 'updated').replace(/\.pdf$/i, '') + '_updated.pdf';
+        try {
+          const { PDFDocument, rgb, StandardFonts } = PDFLib;
+          const pdfDoc = await PDFDocument.load(pdfOriginalBytes, { ignoreEncryption: true });
+          const font = await pdfDoc.embedFont(StandardFonts.Helvetica);
+          const pages = pdfDoc.getPages();
+          gridData.forEach(row => row.forEach(cell => {
+            if (!cell?.edited || !cell.pdfMeta) return;
+            const m = cell.pdfMeta, page = pages[m.pageIndex];
+            if (!page) return;
+            const fs = Math.max(7, Math.min(14, m.height * 0.85));
+            page.drawRectangle({ x: m.x - 1.5, y: m.y - 1.5, width: Math.max(m.width + 6, 36), height: fs + 3, color: rgb(1, 1, 1) });
+            page.drawText(String(cell.value), { x: m.x, y: m.y, size: fs, font, color: rgb(0, 0, 0) });
+          }));
+          const bytes = await pdfDoc.save({ useObjectStreams: false });
+          triggerBlobDownload(new Blob([bytes], { type: 'application/pdf' }), outName);
+          showAlert(`Downloaded ${outName} (original layout preserved).`, true);
+        } catch (pdfErr) {
+          // Fallback for encrypted/locked PDFs: export updated rows as PDF report
+          const { jsPDF } = window.jspdf;
+          const doc = new jsPDF({ orientation: 'portrait', unit: 'pt', format: 'a4' });
+          doc.setFontSize(11);
+          doc.text(`Updated Rows Export: ${originalFileName}`, 36, 40);
+          let y = 65;
+          for (let i = 0; i < Math.min(gridData.length, 300); i++) {
+            const line = gridData[i].map(c => String(c.value ?? '')).filter(Boolean).join(' | ').slice(0, 110);
+            if (!line) continue;
+            doc.text(`${i + 1}. ${line}`, 36, y);
+            y += 14;
+            if (y > 790) { doc.addPage(); y = 40; }
+          }
+          triggerBlobDownload(doc.output('blob'), outName);
+          showAlert(`Source PDF was locked/encrypted; downloaded updated rows PDF (${outName}). Use "Save File Link" if mobile blocks auto-save.`, true);
+        }
+      }
+    } catch (err) {
+      showAlert('Export failed: ' + (err?.message || err));
     }
   }
 
-  function parseNumeric(v) {
-    if (typeof v === 'number') return v;
-    const s = String(v ?? '').replace(/[,₹$%\s]/g, '');
-    return s !== '' && !isNaN(Number(s)) ? Number(s) : null;
-  }
+  function parseNumeric(v) { if (typeof v === 'number') return v; const s = String(v ?? '').replace(/[,₹$%\s]/g, ''); return s !== '' && !isNaN(Number(s)) ? Number(s) : null; }
   function escapeHtml(s) { return s.replace(/[&<>"']/g, m => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' }[m])); }
 </script>
 </body>
